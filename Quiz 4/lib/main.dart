@@ -604,7 +604,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
         if (p.type == PickupType.extraBall) {
           pendingExtraBalls++;
         } else {
-          wideGuideTurns = 3;
+          wideGuideTurns = 4; // decremented at end of this turn, leaving 3 aiming turns
         }
         widget.state.feedback();
       }
@@ -969,7 +969,7 @@ class _GamePainter extends CustomPainter {
     for (final Brick b in bricks) {
       final Color base = b.isBomb
           ? const Color(0xFF37474F)
-          : kBrickColors[(b.maxHits - 1) % kBrickColors.length];
+          : kBrickColors[(b.hits - 1).clamp(0, kBrickColors.length - 1)];
       final Rect r = b.rect;
       final RRect rr = RRect.fromRectAndRadius(r, const Radius.circular(10));
       canvas.drawRRect(

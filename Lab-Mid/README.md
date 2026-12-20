@@ -32,7 +32,7 @@ the app's own documents folder so the library keeps working offline.
 | Rename / edit metadata | Overflow menu → **Rename / Edit**: title, tags and description dialog, saved to SQLite. |
 | Delete document | Overflow menu → **Delete** with confirmation; removes the database row (with its bookmarks/history) and deletes the stored file. |
 | Search | Search field filters the library by title, tags or description (SQL `LIKE`). |
-| Scanner | Scanner tab captures a page with the camera or picks from the gallery (`image_picker`), copies it into the app folder and saves it as a scanned document in the library; scanned entries open full-screen with pinch zoom. **Limitation:** automatic crop/edge detection, image enhancement, OCR and image-to-PDF conversion are *not* implemented — capture + save + view is implemented. |
+| Scanner | Scanner tab captures a page with the camera or picks from the gallery (`image_picker`), converts it to a one-page PDF (`pdf` package) in the app folder and saves it as a scanned document in the library (Library refreshes immediately); scanned PDFs open in the reader. **Limitation:** automatic crop/edge detection, image enhancement and OCR are *not* implemented. |
 | PDF-to-image / export | **Export library to CSV & share** in Settings exports documents + bookmarks + history to a CSV file and shares it via `share_plus`. The PDF/scanned file itself can also be shared from the library and reader. **Limitation:** true page-to-image rendering (rasterizing PDF pages to PNG) needs extra native rendering and is *not* implemented; CSV export + file sharing is implemented instead. |
 | Theme customization | Light/dark theme toggle plus reading background (White / Sepia / Dark) behind the viewer, both persisted in the `preferences` table and restored on restart. |
 | Local notifications | `flutter_local_notifications` is initialized in `main()`. Settings provides: show a reading reminder now, schedule a daily reading reminder (`periodicShow`), and cancel reminders. |
@@ -93,7 +93,7 @@ Lab-Mid/
 ```
 
 **Packages:** `sqflite`, `path`, `path_provider`, `file_picker`,
-`syncfusion_flutter_pdfviewer`, `image_picker`, `share_plus`,
+`syncfusion_flutter_pdfviewer`, `image_picker`, `share_plus`, `pdf`,
 `flutter_local_notifications`, `cupertino_icons`.
 
 ---
@@ -187,7 +187,7 @@ Replace them with real device screenshots after running the app:
 
 ## Honest limitations
 
-- Scanner: capture + save + full-screen view only. No automatic
+- Scanner: capture + convert to one-page PDF + save + view. No automatic
   crop/edge detection, enhancement filters, OCR, or image-to-PDF conversion.
 - PDF-to-image: not implemented (needs native page rasterization). CSV
   export of library/bookmarks/history + sharing the file itself is

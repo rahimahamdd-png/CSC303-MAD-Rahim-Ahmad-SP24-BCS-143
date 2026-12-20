@@ -19,10 +19,10 @@ class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
 
   @override
-  State<LibraryScreen> createState() => _LibraryScreenState();
+  State<LibraryScreen> createState() => LibraryScreenState();
 }
 
-class _LibraryScreenState extends State<LibraryScreen> {
+class LibraryScreenState extends State<LibraryScreen> {
   final DatabaseHelper _db = DatabaseHelper.instance;
   final TextEditingController _searchController = TextEditingController();
 
@@ -43,6 +43,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     _searchController.dispose();
     super.dispose();
   }
+
+  /// Reload from SQLite (called after a scan is saved).
+  Future<void> refresh() => _loadDocuments();
 
   Future<void> _loadDocuments() async {
     setState(() => _loading = true);

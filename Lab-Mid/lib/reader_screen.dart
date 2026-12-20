@@ -12,8 +12,8 @@ import 'models.dart';
 ///    Next/previous, jump-to-page, zoom in/out, page display,
 ///    bookmarks, favorite, share, resume-from-last-page and
 ///    reading-progress saving are all wired to the controller/DB.
-///  * Scanned documents (image entries): shown full-screen with
-///    pinch zoom via InteractiveViewer.
+///  * Scanned documents are saved as PDFs and open in the PDF view;
+///    older scanned image entries open full-screen with pinch zoom.
 class ReaderScreen extends StatefulWidget {
   final PdfDocumentModel document;
 
@@ -33,6 +33,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
   bool _currentPageBookmarked = false;
   Color _readingBackground = Colors.white;
   bool _resumed = false;
+
+  bool get _isPdf =>
+      widget.document.filePath.toLowerCase().endsWith('.pdf');
 
   @override
   void initState() {
@@ -254,7 +257,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
             tooltip: 'Favorite',
             onPressed: _toggleFavorite,
           ),
-          if (!doc.isScanned)
+          if (_isPdf)
             IconButton(
               icon: Icon(_currentPageBookmarked
                   ? Icons.bookmark
@@ -262,7 +265,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
               tooltip: 'Bookmark this page',
               onPressed: _toggleBookmark,
             ),
-          if (!doc.isScanned)
+          if (_isPdf)
             IconButton(
               icon: const Icon(Icons.bookmarks_outlined),
               tooltip: 'All bookmarks',
@@ -275,8 +278,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
           ),
         ],
       ),
-      body: doc.isScanned ? _buildScannedView() : _buildPdfView(),
-      bottomNavigationBar: doc.isScanned
+      body: _isPdf ? _buildPdfView() : _buildScannedView(),
+      bottomNavigationBar: !_isPdf
           ? null
           : SafeArea(
               child: Padding(

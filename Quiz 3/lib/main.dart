@@ -315,9 +315,15 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class LevelsScreen extends StatelessWidget {
+class LevelsScreen extends StatefulWidget {
   const LevelsScreen({super.key, required this.state});
   final AppState state;
+  @override
+  State<LevelsScreen> createState() => _LevelsScreenState();
+}
+
+class _LevelsScreenState extends State<LevelsScreen> {
+  AppState get state => widget.state;
 
   @override
   Widget build(BuildContext context) {
@@ -338,12 +344,9 @@ class LevelsScreen extends StatelessWidget {
             onTap: locked
                 ? null
                 : () async {
-                    state.currentLevel = level;
-                    await state.saveProgress();
-                    if (context.mounted) {
-                      await Navigator.push(context,
-                          MaterialPageRoute<void>(builder: (_) => GameScreen(state: state, level: level)));
-                    }
+                    await Navigator.push(context,
+                        MaterialPageRoute<void>(builder: (_) => GameScreen(state: state, level: level)));
+                    if (mounted) setState(() {}); // refresh locks/stars
                   },
             child: Container(
               decoration: BoxDecoration(
@@ -667,7 +670,7 @@ class _GameScreenState extends State<GameScreen> {
     if (widget.level >= s.unlockedLevel && widget.level < kTotalLevels) {
       s.unlockedLevel = widget.level + 1;
     }
-    s.currentLevel = min(widget.level + 1, kTotalLevels);
+    s.currentLevel = max(s.currentLevel, min(widget.level + 1, kTotalLevels)); // never regress Play level on replay
     await s.saveProgress();
     if (!mounted) return;
     setState(() => won = true);

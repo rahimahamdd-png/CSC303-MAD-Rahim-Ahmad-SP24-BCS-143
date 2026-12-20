@@ -16,7 +16,7 @@ every glass tube contains only one colour.
 |---|---|
 | Home screen | Play (continues current level), Level Selection, Achievements, How to Play, Settings, Exit with confirmation dialog |
 | Level selection | 12 levels in a grid; locked levels show a lock, completed levels are green with 1–3 stars |
-| Settings | Music, Sound Effects and Vibration toggles, saved with SharedPreferences |
+| Settings | Music (preference only — no music file bundled), Sound Effects (system click) and Vibration toggles, saved with SharedPreferences |
 | How to Play | Illustrated instruction cards |
 | Achievements | Total stars, completed levels, unlocked level and 6 achievement badges |
 | Glass tubes | Transparent tubes with glass shine, rounded bottoms and coloured liquid layers (red, blue, green, yellow, purple, orange, pink) |
@@ -52,8 +52,9 @@ flutter run
 ```
 > Note: this submission contains `lib/main.dart` and `pubspec.yaml`. If the
 > platform folders (android/, ios/, etc.) are not present, run
-> `flutter create .` once inside the `Quiz 3` folder — it generates them
-> without overwriting `lib/main.dart` or `pubspec.yaml`.
+> `flutter create .` once inside the `Quiz 3` folder — back up `lib/`
+> and `pubspec.yaml` first, because it overwrites `lib/main.dart`,
+> then restore the backed-up files.
 
 ## Project Structure
 ```

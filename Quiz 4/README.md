@@ -17,7 +17,7 @@ bottom line.
 |---|---|
 | Home screen | Play, Levels, Endless Mode, How to Play, Settings; high score and bricks-broken stats |
 | Aim & shoot | Drag anywhere to aim (dotted guide), release to shoot; balls launch one after another |
-| Numbered bricks | Number = hits remaining; brick breaks at zero; colour changes with strength |
+| Numbered bricks | Number = hits remaining; brick breaks at zero; colour changes as remaining hits decrease |
 | Ball physics | Velocity-based movement with sub-stepping, bouncing off left/right/top walls and bricks (circle-vs-rectangle collision, dominant-axis reflection) |
 | Multi-ball | Collect green **+1** pickups to gain extra balls; first returned ball sets the next launch position |
 | Power-ups (3) | **+1 Extra Ball**, **★ Wide Aim Guide** (longer + 3 guide lines for 3 turns), **💣 Bomb Brick** (explodes, dealing 3 damage to all neighbours) |
@@ -26,7 +26,7 @@ bottom line.
 | Score | +10 per hit, +20 per brick broken; score, balls, turn and target shown as chips; high score saved |
 | Pause/Resume/Restart | Pause overlay on the field, resume, restart and home buttons (also in AppBar) |
 | Sound toggle | Sound + Vibration toggles in Settings (`SystemSound` click + `HapticFeedback`) |
-| Local storage | SharedPreferences: unlocked level, completed levels, best score per level, high score, total bricks broken, settings (achievements/stats on home screen) |
+| Local storage | SharedPreferences: unlocked level, completed levels, best score per level, high score, total bricks broken, settings; home screen shows high-score/bricks-broken stats (no separate achievements screen) |
 | Graphics | Colourful bricks with gradient 3D-style shading, top shine, drop shadows; glossy radial-gradient balls; responsive `AspectRatio` + `CustomPainter` scaling |
 | Offline | No internet, no external assets |
 
@@ -58,8 +58,9 @@ flutter run
 ```
 > Note: this submission contains `lib/main.dart` and `pubspec.yaml`. If the
 > platform folders (android/, ios/, etc.) are not present, run
-> `flutter create .` once inside the `Quiz 4` folder — it generates them
-> without overwriting `lib/main.dart` or `pubspec.yaml`.
+> `flutter create .` once inside the `Quiz 4` folder — back up `lib/`
+> and `pubspec.yaml` first, because it overwrites `lib/main.dart`,
+> then restore the backed-up files.
 
 ## Project Structure
 ```

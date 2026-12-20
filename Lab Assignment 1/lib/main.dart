@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import 'database_helper.dart';
 import 'models.dart';
@@ -373,7 +375,16 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
       imageQuality: 80,
     );
     if (picked != null) {
-      setState(() => _imagePath = picked.path); // Store path in SQLite.
+      // Copy into app documents storage so the image survives
+      // picker-cache cleanup; the stored path goes into SQLite.
+      final Directory docs = await getApplicationDocumentsDirectory();
+      final Directory dir = Directory(p.join(docs.path, 'record_images'));
+      if (!await dir.exists()) await dir.create(recursive: true);
+      final String stored = p.join(dir.path,
+          '${DateTime.now().millisecondsSinceEpoch}_${picked.name}');
+      await File(picked.path).copy(stored);
+      if (!mounted) return;
+      setState(() => _imagePath = stored);
     }
   }
 

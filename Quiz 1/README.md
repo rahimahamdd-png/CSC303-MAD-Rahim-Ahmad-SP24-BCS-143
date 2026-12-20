@@ -51,9 +51,9 @@ Quiz 1/
    flutter create .
    ```
 
-   > Note: `flutter create .` may overwrite `lib/main.dart` and
-   > `pubspec.yaml` in some Flutter versions. If that happens, restore
-   > the two files from this project folder before continuing.
+   > Note: `flutter create .` overwrites `lib/main.dart` (and may regenerate
+   > `pubspec.yaml`). Back up `lib/` and `pubspec.yaml` first, run it,
+   > then restore the backed-up files before continuing.
 
 3. Get the packages:
 
@@ -72,10 +72,11 @@ material library.
 
 ## GitHub Upload
 
-Upload this project to GitHub in a folder/repository named:
+This project is uploaded in the `Quiz 1` folder of the shared repository
+`CSC303-MAD-Rahim-Ahmad-SP24-BCS-143`:
 
 ```
-CSC303-Quiz-1-Basic-UI-Widgets-SP24-BCS-143
+https://github.com/rahimahamdd-png/CSC303-MAD-Rahim-Ahmad-SP24-BCS-143/tree/main/Quiz%201
 ```
 
 ## Screenshots

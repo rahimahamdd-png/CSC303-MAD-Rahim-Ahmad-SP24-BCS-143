@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:pdf/widgets.dart' as pw;
 
 import 'database_helper.dart';
 import 'models.dart';
@@ -12,15 +13,17 @@ import 'reader_screen.dart';
 /// Scanner screen.
 ///
 /// Implemented: capture a photo with the camera (or pick from the
-/// gallery), copy it into the app documents folder and save it in
-/// the library as a scanned document entry. Tapping a scanned entry
-/// opens it full-screen in the reader.
+/// gallery), convert it to a one-page PDF (pdf package) in the app
+/// documents folder and save it in the library as a scanned document.
+/// Tapping a scanned entry opens the PDF in the reader.
 ///
 /// Honest limitation: automatic edge detection/cropping, image
-/// enhancement, OCR text extraction and image-to-PDF conversion are
-/// NOT implemented in this version (see README).
+/// enhancement and OCR text extraction are NOT implemented (see README).
 class ScannerScreen extends StatefulWidget {
-  const ScannerScreen({super.key});
+  const ScannerScreen({super.key, this.onDocumentSaved});
+
+  /// Called after a scan is saved so the Library tab can refresh.
+  final VoidCallback? onDocumentSaved;
 
   @override
   State<ScannerScreen> createState() => _ScannerScreenState();
@@ -61,12 +64,19 @@ class _ScannerScreenState extends State<ScannerScreen> {
     if (!await scanDir.exists()) {
       await scanDir.create(recursive: true);
     }
-    final extension = p.extension(picked.path).isEmpty
-        ? '.jpg'
-        : p.extension(picked.path);
     final stamp = DateTime.now().millisecondsSinceEpoch;
-    final storedPath = p.join(scanDir.path, 'scan_$stamp$extension');
-    await File(picked.path).copy(storedPath);
+    final storedPath = p.join(scanDir.path, 'scan_$stamp.pdf');
+    // Convert the captured image into a one-page PDF.
+    final bytes = await File(picked.path).readAsBytes();
+    final pdf = pw.Document();
+    pdf.addPage(
+      pw.Page(
+        build: (pw.Context context) => pw.Center(
+          child: pw.Image(pw.MemoryImage(bytes), fit: pw.BoxFit.contain),
+        ),
+      ),
+    );
+    await File(storedPath).writeAsBytes(await pdf.save());
 
     final now = DateTime.now();
     final title =
@@ -95,6 +105,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('Saved "$title" to library')),
     );
+    widget.onDocumentSaved?.call();
     await _loadScanned();
   }
 
@@ -130,8 +141,8 @@ class _ScannerScreenState extends State<ScannerScreen> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Captured pages are saved to your library as scanned '
-                  'documents. Crop/enhance/OCR are not included in '
+                  'Captured pages are converted to PDF and saved to your '
+                  'library. Crop/enhance/OCR are not included in '
                   'this version.',
                   style: TextStyle(fontSize: 12),
                 ),
@@ -183,7 +194,11 @@ class _ScannerScreenState extends State<ScannerScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  child: Image.file(
+                  child: doc.filePath.toLowerCase().endsWith('.pdf')
+                      ? const Center(
+                          child: Icon(Icons.picture_as_pdf,
+                              size: 56, color: Colors.teal))
+                      : Image.file(
                     File(doc.filePath),
                     fit: BoxFit.cover,
                     errorBuilder: (context, error, stackTrace) {

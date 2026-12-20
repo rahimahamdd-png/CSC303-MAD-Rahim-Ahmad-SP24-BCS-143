@@ -73,7 +73,7 @@ flutter run
 
 Then test on an Android emulator or a physical device: add a patient,
 attach a document/image, close the app, reopen it — the patient and
-attachment are still there because they are stored in SQLite.
+attachment are still there: the file is copied into app documents storage (`path_provider`) and its stored path is kept in SQLite. Tap an attachment on the patient detail screen to open it (`open_filex`); images also show a preview.
 
 > Note: if `flutter create .` overwrites `lib/main.dart`, restore it
 > from this folder's copy before running.

@@ -18,6 +18,7 @@ dependencies:
   syncfusion_flutter_pdfviewer: ^26.2.14
   image_picker: ^1.1.2
   share_plus: ^10.1.2
+  pdf: ^3.11.1
   flutter_local_notifications: ^18.0.1
 
 dev_dependencies:

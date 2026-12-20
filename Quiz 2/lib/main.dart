@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import 'database_helper.dart';
 import 'models.dart';
@@ -522,11 +525,14 @@ class PatientDetailScreen extends StatelessWidget {
                 children: <Widget>[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(16),
-                    child: Image.file(
-                      File(patient.attachmentPath!),
-                      height: 240,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
+                    child: GestureDetector(
+                      onTap: () => OpenFilex.open(patient.attachmentPath!),
+                      child: Image.file(
+                        File(patient.attachmentPath!),
+                        height: 240,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -540,7 +546,9 @@ class PatientDetailScreen extends StatelessWidget {
                   leading: const Icon(Icons.description_outlined,
                       color: kAccent, size: 32),
                   title: Text(patient.attachmentName ?? 'Attached file'),
-                  subtitle: Text(patient.attachmentPath!),
+                  subtitle: const Text('Tap to open'),
+                  trailing: const Icon(Icons.open_in_new),
+                  onTap: () => OpenFilex.open(patient.attachmentPath!),
                 ),
               ),
           ],
@@ -630,13 +638,28 @@ class _PatientFormScreenState extends State<PatientFormScreen> {
     if (picked != null) setState(() => _appointmentDate = picked);
   }
 
+  /// Copy a picked file into app documents storage so the attachment
+  /// survives picker-cache cleanup; returns the stored path.
+  Future<String> _copyToAppStorage(String sourcePath, String name) async {
+    final Directory docs = await getApplicationDocumentsDirectory();
+    final Directory dir = Directory(p.join(docs.path, 'attachments'));
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final String stored = p.join(
+        dir.path, '${DateTime.now().millisecondsSinceEpoch}_$name');
+    await File(sourcePath).copy(stored);
+    return stored;
+  }
+
   /// File management: attach any document (PDF, image, etc.).
   Future<void> _pickDocument() async {
     final FilePickerResult? result =
         await FilePicker.platform.pickFiles(type: FileType.any);
     if (result != null && result.files.single.path != null) {
+      final String stored = await _copyToAppStorage(
+          result.files.single.path!, result.files.single.name);
+      if (!mounted) return;
       setState(() {
-        _attachmentPath = result.files.single.path; // Path saved in SQLite.
+        _attachmentPath = stored; // App-storage path saved in SQLite.
         _attachmentName = result.files.single.name;
       });
     }
@@ -647,8 +670,11 @@ class _PatientFormScreenState extends State<PatientFormScreen> {
     final XFile? picked = await ImagePicker()
         .pickImage(source: ImageSource.gallery, imageQuality: 85);
     if (picked != null) {
+      final String stored =
+          await _copyToAppStorage(picked.path, picked.name);
+      if (!mounted) return;
       setState(() {
-        _attachmentPath = picked.path;
+        _attachmentPath = stored;
         _attachmentName = picked.name;
       });
     }

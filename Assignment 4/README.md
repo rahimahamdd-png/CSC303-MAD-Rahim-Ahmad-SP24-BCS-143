@@ -18,7 +18,7 @@
 - **Local SQLite database first** — the app is fully functional
   offline; every change is saved on the device immediately
 - **Cloud integration with Supabase** (table name: `students`)
-- **Automatic background sync** when internet is available:
+- **Automatic foreground sync (upload only)** while the app is open and internet is available:
   - sync runs on app start
   - `connectivity_plus` listener syncs again when internet returns
   - manual **Sync** button (app bar and sync status card)
@@ -108,6 +108,13 @@ Assignment 4/
 
 ## How Sync Works (sync flow)
 
+> Honest scope: sync is **upload-only** (device → Supabase) and runs in the
+> **foreground** while the app is open (on start, on reconnect, or via the
+> Sync button). It does not download other devices' records and does not run
+> after the app is closed. Records left in `Syncing` if the app is killed
+> mid-sync are retried on the next sync.
+
+
 1. Add / edit / delete → the change is written to **SQLite first**
    with `sync_status = 'pending'` and a fresh `updated_at`.
    The UI updates instantly, with or without internet.
@@ -138,8 +145,9 @@ flutter pub get
 flutter run
 ```
 
-`flutter create .` creates the platform folders without overwriting
-the code in `lib/`. After pasting your Supabase keys, stop the app
+`flutter create .` DOES overwrite `lib/main.dart` (and may regenerate
+`pubspec.yaml`). Back up `lib/` and `pubspec.yaml` first, run it, then
+restore the backed-up files before `flutter pub get`. After pasting your Supabase keys, stop the app
 completely and run it again.
 
 Test flow for the demo/viva:
@@ -148,7 +156,7 @@ Test flow for the demo/viva:
    instantly with orange **Pending** chips.
 2. Search, edit one record, delete one record — everything works
    offline.
-3. Turn internet **on** — records sync automatically and chips turn
+3. Turn internet **on** — records sync automatically while the app is open and chips turn
    green **Synced** (or tap the Sync button).
 4. Open Supabase **Table Editor -> students** and show the same
    records in the cloud, including `is_deleted = true` for the
@@ -183,7 +191,7 @@ Take at least these screenshots:
 - **Soft delete** (`is_deleted`) makes sure a delete made offline is
   not forgotten; it syncs like any other change.
 - **connectivity_plus** notifies the app when internet returns, which
-  triggers automatic background sync; the manual Sync button covers
+  triggers automatic sync while the app is open; the manual Sync button covers
   the case where the user wants to force it.
 - `updated_at` supports last-write-wins if the same record is edited
   in two places.

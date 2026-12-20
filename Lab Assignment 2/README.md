@@ -84,8 +84,9 @@ flutter pub get
 flutter run
 ```
 
-`flutter create .` creates the platform folders without overwriting
-`lib/main.dart`. After pasting your Supabase keys, stop the app
+`flutter create .` DOES overwrite `lib/main.dart` (and may regenerate
+`pubspec.yaml`). Back up `lib/` and `pubspec.yaml` first, run it, then
+restore the backed-up files before `flutter pub get`. After pasting your Supabase keys, stop the app
 completely and run it again (hot reload is not enough for the
 Supabase initialization).
 

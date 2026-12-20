@@ -89,12 +89,16 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _selectedIndex = 0;
+  final GlobalKey<LibraryScreenState> _libraryKey =
+      GlobalKey<LibraryScreenState>();
 
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
-      const LibraryScreen(),
-      const ScannerScreen(),
+      LibraryScreen(key: _libraryKey),
+      ScannerScreen(
+        onDocumentSaved: () => _libraryKey.currentState?.refresh(),
+      ),
       SettingsScreen(
         isDarkMode: widget.isDarkMode,
         onThemeChanged: widget.onThemeChanged,
@@ -108,6 +112,7 @@ class _HomeShellState extends State<HomeShell> {
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
           setState(() => _selectedIndex = index);
+          if (index == 0) _libraryKey.currentState?.refresh();
         },
         destinations: const [
           NavigationDestination(

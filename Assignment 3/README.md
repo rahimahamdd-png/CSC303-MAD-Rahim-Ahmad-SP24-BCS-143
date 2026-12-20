@@ -88,7 +88,8 @@ flutter run
 
 Notes:
 
-- `flutter create .` keeps the existing `lib/` and `pubspec.yaml` — if it
+- `flutter create .` overwrites `lib/main.dart` — back up `lib/` and
+  `pubspec.yaml` first and restore them afterwards; if it
   asks about overwriting, keep the files from this assignment.
 - Android: the generated `android/app/src/main/AndroidManifest.xml` must
   allow internet. Add this line above `<application ...>` if it is missing:

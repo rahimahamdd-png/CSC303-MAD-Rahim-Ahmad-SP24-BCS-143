@@ -222,12 +222,13 @@ class DatabaseHelper {
   }
 
   /// Rows that still need to reach Supabase (new, edited, or deleted
-  /// while offline, plus rows whose last sync attempt failed).
+  /// while offline, rows whose last sync attempt failed, and rows left
+  /// in 'syncing' if the app was killed mid-sync — those are retried).
   Future<List<Student>> getPendingStudents() async {
     final db = await database;
     final rows = await db.query(
       _table,
-      where: "sync_status IN ('pending', 'failed')",
+      where: "sync_status IN ('pending', 'failed', 'syncing')",
       orderBy: 'updated_at ASC',
     );
     return rows.map(Student.fromMap).toList();
