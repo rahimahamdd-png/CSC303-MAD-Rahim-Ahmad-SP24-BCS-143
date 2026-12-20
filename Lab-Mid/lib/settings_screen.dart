@@ -13,9 +13,8 @@ import 'notification_service.dart';
 ///  * Reading background: white / sepia / dark (persisted)
 ///  * Reading reminder notifications (show now / daily / cancel)
 ///  * Export library metadata + history + bookmarks to CSV and
-///    share it with share_plus. This is the implemented export path;
-///    true PDF page-to-image rendering is documented as a
-///    limitation in the README.
+///    share it with share_plus (the share sheet includes email apps).
+///    PDF page-to-image (PNG) conversion lives in the reader screen.
 ///  * Reading history list with clear-history action.
 ///  * About / student information.
 class SettingsScreen extends StatefulWidget {
@@ -50,8 +49,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _showMessage(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(text)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   String _csvEscape(String value) {
@@ -197,8 +195,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: widget.isDarkMode,
             onChanged: widget.onThemeChanged,
           ),
-          ListTile(
-            title: const Text('Reading background'),
+          const ListTile(
+            title: Text('Reading background'),
             subtitle: const Text('Background colour behind the PDF page'),
           ),
           Padding(
@@ -226,7 +224,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ListTile(
             leading: const Icon(Icons.schedule),
             title: const Text('Schedule daily reading reminder'),
-            subtitle: const Text('Repeats every day (periodicShow)'),
+            subtitle: const Text('Repeats every day (periodicallyShow)'),
             onTap: () async {
               await NotificationService.instance.scheduleDailyReminder();
               _showMessage('Daily reminder scheduled');

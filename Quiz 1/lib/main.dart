@@ -182,25 +182,25 @@ class _RegistrationFormPageState extends State<RegistrationFormPage> {
                 'Gender',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
-              RadioListTile<String>(
-                title: const Text('Male'),
-                value: 'Male',
+              RadioGroup<String>(
                 groupValue: _gender,
                 onChanged: (String? value) {
                   setState(() {
                     _gender = value!;
                   });
                 },
-              ),
-              RadioListTile<String>(
-                title: const Text('Female'),
-                value: 'Female',
-                groupValue: _gender,
-                onChanged: (String? value) {
-                  setState(() {
-                    _gender = value!;
-                  });
-                },
+                child: const Column(
+                  children: <Widget>[
+                    RadioListTile<String>(
+                      title: Text('Male'),
+                      value: 'Male',
+                    ),
+                    RadioListTile<String>(
+                      title: Text('Female'),
+                      value: 'Female',
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 8),
 
@@ -286,7 +286,7 @@ class _RegistrationFormPageState extends State<RegistrationFormPage> {
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                value: _department,
+                initialValue: _department,
                 decoration: const InputDecoration(
                   border: OutlineInputBorder(),
                 ),

@@ -33,8 +33,7 @@ class _PdfReaderAppState extends State<PdfReaderApp> {
   }
 
   Future<void> _loadTheme() async {
-    final value =
-        await DatabaseHelper.instance.getPreference('theme_mode');
+    final value = await DatabaseHelper.instance.getPreference('theme_mode');
     if (!mounted) return;
     setState(() => _isDarkMode = value == 'dark');
   }
@@ -53,10 +52,12 @@ class _PdfReaderAppState extends State<PdfReaderApp> {
       themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
       theme: ThemeData(
         useMaterial3: true,
+        fontFamily: 'Roboto',
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
       ),
       darkTheme: ThemeData(
         useMaterial3: true,
+        fontFamily: 'Roboto',
         brightness: Brightness.dark,
         colorScheme: ColorScheme.fromSeed(
           seedColor: Colors.deepPurple,

@@ -33,9 +33,9 @@ the app's own documents folder so the library keeps working offline.
 | Delete document | Overflow menu → **Delete** with confirmation; removes the database row (with its bookmarks/history) and deletes the stored file. |
 | Search | Search field filters the library by title, tags or description (SQL `LIKE`). |
 | Scanner | Scanner tab captures a page with the camera or picks from the gallery (`image_picker`), converts it to a one-page PDF (`pdf` package) in the app folder and saves it as a scanned document in the library (Library refreshes immediately); scanned PDFs open in the reader. **Limitation:** automatic crop/edge detection, image enhancement and OCR are *not* implemented. |
-| PDF-to-image / export | **Export library to CSV & share** in Settings exports documents + bookmarks + history to a CSV file and shares it via `share_plus`. The PDF/scanned file itself can also be shared from the library and reader. **Limitation:** true page-to-image rendering (rasterizing PDF pages to PNG) needs extra native rendering and is *not* implemented; CSV export + file sharing is implemented instead. |
+| PDF-to-image / export | In the reader, the **image icon** converts the **current page to a PNG image** (`printing` package `Printing.raster`, 200 dpi), saves it under `<app documents>/exports/` and opens the share sheet. **Export library to CSV & share** in Settings exports documents + bookmarks + history to a CSV file. The PDF file itself can also be shared/emailed from the library and reader (share sheet includes email apps). |
 | Theme customization | Light/dark theme toggle plus reading background (White / Sepia / Dark) behind the viewer, both persisted in the `preferences` table and restored on restart. |
-| Local notifications | `flutter_local_notifications` is initialized in `main()`. Settings provides: show a reading reminder now, schedule a daily reading reminder (`periodicShow`), and cancel reminders. |
+| Local notifications | `flutter_local_notifications` is initialized in `main()`. Settings provides: show a reading reminder now, schedule a daily reading reminder (`periodicallyShow`), and cancel reminders. |
 | Local database | SQLite via `sqflite` + `path` — see schema below. Full CRUD for documents, bookmarks, history and preferences. |
 
 No button in the app is decorative: every control performs the action above.
@@ -74,9 +74,15 @@ No button in the app is decorative: every control performs the action above.
 
 ```
 Lab-Mid/
+├── android/                # Android platform project (included)
+│   └── app/src/main/AndroidManifest.xml  # label, notification
+│                                         # permissions + receivers
 ├── pubspec.yaml
 ├── README.md
-├── screenshots/            # preview images (see note below)
+├── screenshots/            # real captures + 1 preview (see below)
+├── test/
+│   ├── widget_test.dart    # model + real SQLite CRUD tests
+│   └── capture_test.dart   # golden screenshot captures (opt-in)
 └── lib/
     ├── main.dart                 # app, theme state, bottom-nav shell,
     │                             # notification initialization
@@ -94,60 +100,88 @@ Lab-Mid/
 
 **Packages:** `sqflite`, `path`, `path_provider`, `file_picker`,
 `syncfusion_flutter_pdfviewer`, `image_picker`, `share_plus`, `pdf`,
-`flutter_local_notifications`, `cupertino_icons`.
+`flutter_local_notifications`, `printing` (PDF page-to-image),
+`cupertino_icons`. Dev-only: `sqflite_common_ffi` for tests.
+
+> **Dependency override note:** `pubspec.yaml` pins `archive: 4.7.1`
+> via `dependency_overrides`. `pdf` 3.12 pins `archive <4.1.0`, but
+> `image` 4.11 (pulled in by `pdf`/`printing`) calls
+> `ZLibDecoder.decodeLazy`, which that archive version does not have,
+> so the app fails to compile without the override. Remove it once
+> `pdf` and `syncfusion_flutter_pdfviewer` can both move to versions
+> that agree on `xml`/`archive`.
 
 ---
 
 ## How to run
 
-1. If the platform folders (`android/`, `ios/`, …) are missing, generate them
-   inside this folder first (this does not overwrite `lib/` or `pubspec.yaml`):
+The `android/` platform folder is included, so no `flutter create`
+step is needed:
 
-   ```bash
-   flutter create .
-   ```
-
-   > If `flutter create .` regenerates `pubspec.yaml` or `lib/main.dart` on
-   > your Flutter version, restore the versions from this repository before
-   > continuing. (Using `flutter create --project-name pdf_reader_utility .`
-   > keeps the package name consistent.)
-2. Install dependencies:
+1. Install dependencies:
 
    ```bash
    flutter pub get
    ```
-3. Connect a device/emulator and run:
+
+2. Connect a device/emulator and run:
 
    ```bash
    flutter run
    ```
 
-### Android permissions note
+3. Run the tests (model + real SQLite CRUD through
+   `sqflite_common_ffi` on the test machine):
 
-- **Camera / gallery:** `image_picker` uses the system camera/gallery intents,
-  so no extra manifest permission is normally required for capture. If your
-  generated project or device asks, allow camera access when prompted.
-- **Notifications (Android 13+):** the app requests the notification
-  permission at startup (`requestNotificationsPermission`). Allow it to see
-  reading reminders. If reminders do not appear, check
-  *Settings → Apps → PDF Reader → Notifications* on the device.
-- Imported PDFs are copied into the app's private documents folder, so no
-  broad storage permission is needed.
+   ```bash
+   flutter test
+   ```
+
+   Screenshot capture tests are skipped in a normal run; regenerate
+   the real screenshots with:
+
+   ```bash
+   flutter test --update-goldens --dart-define=CAPTURE_SCREENSHOTS=true test/capture_test.dart
+   ```
+
+### Android permissions (already in the included manifest)
+
+- **Notifications:** `POST_NOTIFICATIONS` is declared and also
+  requested at runtime (Android 13+). Allow it to see reading
+  reminders.
+- **Scheduled daily reminder:** `RECEIVE_BOOT_COMPLETED` plus the
+  `ScheduledNotificationReceiver` /
+  `ScheduledNotificationBootReceiver` receivers required by
+  `flutter_local_notifications` are declared, so the daily reminder
+  is rescheduled after a reboot. No `SCHEDULE_EXACT_ALARM` is used
+  (inexact scheduling). Core library desugaring is enabled in
+  `android/app/build.gradle.kts` as the plugin requires.
+- **Camera / gallery:** no `CAMERA` permission is declared because
+  `image_picker` delegates to the system camera/gallery apps via
+  intents.
+- Imported PDFs are copied into the app's private documents folder,
+  so no broad storage permission is needed.
 
 ---
 
 ## Screenshots
 
-The images in `screenshots/` are **preview mockups** showing the intended UI
-(library, reader, bookmarks, scanner, settings/theme, search/favorites).
-Replace them with real device screenshots after running the app:
+Most images in `screenshots/` are **real captures of the actual app
+screens**, generated by the golden tests in `test/capture_test.dart`
+at 390x844 (devicePixelRatio 2) with sample documents seeded in a real
+SQLite database. One is still a preview mockup, labelled honestly:
 
-1. `01-library.png` — library with imported PDFs and progress
-2. `02-reader.png` — PDF reader with page/zoom controls
-3. `03-bookmarks.png` — bookmarks list
-4. `04-scanner.png` — scanner capture screen
-5. `05-settings-theme.png` — settings, dark theme, reminders, export
-6. `06-search-favorites.png` — search results with favorites filter
+1. `01-library.png` — **real capture**: library with documents and progress
+2. `02-reader.png` — **preview mockup** (not a real capture): the
+   Syncfusion PDF viewer renders through a platform view and the PDF
+   page does not rasterize inside a widget test, so a golden capture
+   would show a blank page. Replace this one with a real device
+   screenshot after running the app.
+3. `03-bookmarks.png` — **real capture** of the bookmarks sheet (the
+   PDF page behind it is blank in the test for the reason above)
+4. `04-scanner.png` — **real capture**: scanner screen with a scanned document
+5. `05-settings-theme.png` — **real capture**: settings in dark theme
+6. `06-search-favorites.png` — **real capture**: search results (favorite document)
 
 ---
 
@@ -176,27 +210,34 @@ Replace them with real device screenshots after running the app:
   gives the page count (`document.pages.count`) and triggers resume;
   `onPageChanged` saves progress.
 - **Notifications:** plugin initialized in `main()` before `runApp`;
-  `show()` for an immediate reminder and `periodicShow(RepeatInterval.daily)`
+  `show()` for an immediate reminder and `periodicallyShow(RepeatInterval.daily)`
   for the daily reminder — chosen over `zonedSchedule` to avoid timezone /
   exact-alarm setup; trade-off is the reminder repeats ~every 24 hours from
   scheduling time rather than at an exact clock time.
 - **Sharing/export:** `share_plus` `Share.shareXFiles([XFile(path)])` shares
-  the PDF/image file and the generated CSV export.
+  the PDF file, the generated CSV export, and the converted page PNG
+  (share sheet includes email apps).
+- **PDF-to-image:** the reader's image icon calls
+  `Printing.raster(bytes, pages: [currentPage - 1], dpi: 200)` from
+  the `printing` package (pages are 0-based there), converts the
+  raster to PNG with `toPng()`, saves it in `<app documents>/exports/`
+  and shares it. This rasterizes the real PDF page; it is not just
+  extracting embedded images.
 
 ---
 
 ## Honest limitations
 
 - Scanner: capture + convert to one-page PDF + save + view. No automatic
-  crop/edge detection, enhancement filters, OCR, or image-to-PDF conversion.
-- PDF-to-image: not implemented (needs native page rasterization). CSV
-  export of library/bookmarks/history + sharing the file itself is
-  implemented instead.
-- Daily reminder uses `periodicShow` (inexact, ~24 h cycle), not an exact
-  clock-time alarm.
+  crop/edge detection, enhancement filters, or OCR.
+- PDF-to-image converts the **current page** to PNG (one page at a
+  time, 200 dpi); converting all pages at once is not implemented.
+- Daily reminder uses `periodicallyShow` (inexact, ~24 h cycle), not an
+  exact clock-time alarm.
 - Syncfusion PDF Viewer is a commercial component: fine for this academic
   project; production/commercial use requires a Syncfusion license
   (a free community license is available for qualifying users).
-- `screenshots/` contains preview mockups, not real device captures —
-  replace them after running the app.
+- `screenshots/02-reader.png` is a preview mockup, not a real capture
+  (see Screenshots section); the other screenshots are real golden-test
+  captures of the app UI with sample data, not device photographs.
 - No cloud sync/accounts; everything is local to the device by design.

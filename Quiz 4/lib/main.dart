@@ -1,7 +1,9 @@
 // Quiz 4 — Brick Breaker Ball Shooting Game (20 marks)
 // Rahim Ahmad (SP24-BCS-143), BSCS Semester 6th Section A
 // COMSATS University Vehari — CSC303 Mobile Application Development
+import 'dart:async';
 import 'dart:math';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -23,15 +25,24 @@ const double kTopY = 26;
 const int kTotalLevels = 10;
 
 const List<Color> kBrickColors = <Color>[
-  Color(0xFFE53935), Color(0xFFFB8C00), Color(0xFFFDD835),
-  Color(0xFF43A047), Color(0xFF1E88E5), Color(0xFF8E24AA),
-  Color(0xFFEC407A), Color(0xFF00ACC1),
+  Color(0xFFE53935),
+  Color(0xFFFB8C00),
+  Color(0xFFFDD835),
+  Color(0xFF43A047),
+  Color(0xFF1E88E5),
+  Color(0xFF8E24AA),
+  Color(0xFFEC407A),
+  Color(0xFF00ACC1),
 ];
 
 enum PickupType { extraBall, wideGuide }
 
 class Brick {
-  Brick({required this.col, required this.row, required this.hits, required this.maxHits,
+  Brick(
+      {required this.col,
+      required this.row,
+      required this.hits,
+      required this.maxHits,
       this.isBomb = false});
   int col;
   int row;
@@ -49,8 +60,8 @@ class Pickup {
   int row;
   final PickupType type;
   bool collected = false;
-  Offset get center => Offset(
-      kGridX + col * (kCell + kGap) + kCell / 2, kTopY + row * (kCell + kGap) + kCell / 2);
+  Offset get center => Offset(kGridX + col * (kCell + kGap) + kCell / 2,
+      kTopY + row * (kCell + kGap) + kCell / 2);
 }
 
 class Ball {
@@ -60,10 +71,58 @@ class Ball {
   bool returned = false;
 }
 
+/// Real bundled audio (assets/audio/*.wav, generated sine-tone sounds).
+/// Every call is guarded so an audio failure can never crash the game.
+class GameAudio {
+  /// Set by the screenshot capture tests so no platform audio is touched.
+  static bool disableForTests = false;
+
+  static final AudioPlayer _musicPlayer = AudioPlayer();
+  static final List<AudioPlayer> _sfxPlayers =
+      List<AudioPlayer>.generate(4, (_) => AudioPlayer());
+  static int _nextPlayer = 0;
+  static bool _musicPlaying = false;
+
+  /// Plays a short sound effect file from assets/audio/ (polyphonic pool).
+  static Future<void> play(String file, {double volume = 0.85}) async {
+    if (disableForTests) return;
+    try {
+      final AudioPlayer player =
+          _sfxPlayers[_nextPlayer++ % _sfxPlayers.length];
+      await player.stop();
+      await player.setVolume(volume);
+      await player.play(AssetSource('audio/$file'));
+    } catch (e) {
+      debugPrint('Sound effect failed ($file): $e');
+    }
+  }
+
+  /// Starts the looping background music, or stops it when disabled.
+  static Future<void> setMusic(bool enabled) async {
+    if (disableForTests) return;
+    try {
+      if (enabled) {
+        if (_musicPlaying) return;
+        await _musicPlayer.setReleaseMode(ReleaseMode.loop);
+        await _musicPlayer.setVolume(0.35);
+        await _musicPlayer.play(AssetSource('audio/music.wav'));
+        _musicPlaying = true;
+      } else {
+        await _musicPlayer.stop();
+        _musicPlaying = false;
+      }
+    } catch (e) {
+      _musicPlaying = false;
+      debugPrint('Background music failed: $e');
+    }
+  }
+}
+
 class AppState {
   int unlockedLevel = 1;
   int highScore = 0;
   int totalBricksBroken = 0;
+  bool music = true;
   bool sound = true;
   bool vibration = true;
   final Set<int> completed = <int>{};
@@ -74,6 +133,7 @@ class AppState {
     unlockedLevel = p.getInt('bb_unlocked') ?? 1;
     highScore = p.getInt('bb_high') ?? 0;
     totalBricksBroken = p.getInt('bb_broken') ?? 0;
+    music = p.getBool('bb_music') ?? true;
     sound = p.getBool('bb_sound') ?? true;
     vibration = p.getBool('bb_vibration') ?? true;
     for (int i = 1; i <= kTotalLevels; i++) {
@@ -88,6 +148,7 @@ class AppState {
     await p.setInt('bb_unlocked', unlockedLevel);
     await p.setInt('bb_high', highScore);
     await p.setInt('bb_broken', totalBricksBroken);
+    await p.setBool('bb_music', music);
     await p.setBool('bb_sound', sound);
     await p.setBool('bb_vibration', vibration);
     for (int i = 1; i <= kTotalLevels; i++) {
@@ -96,9 +157,12 @@ class AppState {
     }
   }
 
-  void feedback({bool heavy = false}) {
-    if (sound) SystemSound.play(SystemSoundType.click);
-    if (vibration) {
+  void feedback(
+      {bool heavy = false,
+      bool haptic = true,
+      String soundFile = 'click.wav'}) {
+    if (sound) unawaited(GameAudio.play(soundFile));
+    if (vibration && haptic) {
       if (heavy) {
         HapticFeedback.heavyImpact();
       } else {
@@ -114,16 +178,35 @@ class BrickBreakerApp extends StatefulWidget {
   State<BrickBreakerApp> createState() => _BrickBreakerAppState();
 }
 
-class _BrickBreakerAppState extends State<BrickBreakerApp> {
+class _BrickBreakerAppState extends State<BrickBreakerApp>
+    with WidgetsBindingObserver {
   final AppState state = AppState();
   bool _ready = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     state.load().then((_) {
       if (mounted) setState(() => _ready = true);
+      unawaited(GameAudio.setMusic(state.music));
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
+    if (!_ready) return;
+    if (lifecycle == AppLifecycleState.resumed) {
+      unawaited(GameAudio.setMusic(state.music));
+    } else if (lifecycle == AppLifecycleState.paused) {
+      unawaited(GameAudio.setMusic(false));
+    }
   }
 
   @override
@@ -142,7 +225,8 @@ class _BrickBreakerAppState extends State<BrickBreakerApp> {
   }
 }
 
-Widget gameScaffold({required String title, required Widget body, List<Widget>? actions}) {
+Widget gameScaffold(
+    {required String title, required Widget body, List<Widget>? actions}) {
   return Scaffold(
     appBar: AppBar(
       title: Text(title),
@@ -152,11 +236,16 @@ Widget gameScaffold({required String title, required Widget body, List<Widget>? 
     ),
     body: Container(
       width: double.infinity,
+      height: double.infinity,
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: <Color>[Color(0xFF0D1440), Color(0xFF311B92), Color(0xFF4A148C)],
+          colors: <Color>[
+            Color(0xFF0D1440),
+            Color(0xFF311B92),
+            Color(0xFF4A148C)
+          ],
         ),
       ),
       child: SafeArea(child: body),
@@ -165,7 +254,12 @@ Widget gameScaffold({required String title, required Widget body, List<Widget>? 
 }
 
 class MenuButton extends StatelessWidget {
-  const MenuButton({super.key, required this.label, required this.icon, required this.onTap, this.color});
+  const MenuButton(
+      {super.key,
+      required this.label,
+      required this.icon,
+      required this.onTap,
+      this.color});
   final String label;
   final IconData icon;
   final VoidCallback onTap;
@@ -178,12 +272,14 @@ class MenuButton extends StatelessWidget {
       child: ElevatedButton.icon(
         onPressed: onTap,
         icon: Icon(icon),
-        label: Text(label, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        label: Text(label,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         style: ElevatedButton.styleFrom(
           backgroundColor: color ?? Colors.deepOrange.shade600,
           foregroundColor: Colors.white,
           minimumSize: const Size.fromHeight(56),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
           elevation: 6,
         ),
       ),
@@ -202,7 +298,8 @@ class _HomeScreenState extends State<HomeScreen> {
   AppState get s => widget.state;
 
   Future<void> _open(Widget screen) async {
-    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
+    await Navigator.push(
+        context, MaterialPageRoute<void>(builder: (_) => screen));
     if (mounted) setState(() {});
   }
 
@@ -230,37 +327,53 @@ class _HomeScreenState extends State<HomeScreen> {
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                         colors: <Color>[
-                          kBrickColors[i].withOpacity(0.65),
+                          kBrickColors[i].withValues(alpha: 0.65),
                           kBrickColors[i],
-                          kBrickColors[i].withOpacity(0.85),
+                          kBrickColors[i].withValues(alpha: 0.85),
                         ],
                       ),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: Colors.white54, width: 2),
                       boxShadow: const <BoxShadow>[
-                        BoxShadow(color: Colors.black45, offset: Offset(3, 4), blurRadius: 5),
+                        BoxShadow(
+                            color: Colors.black45,
+                            offset: Offset(3, 4),
+                            blurRadius: 5),
                       ],
                     ),
                     child: Text('${(i + 1) * 3}',
                         style: const TextStyle(
-                            color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900)),
                   ),
               ],
             ),
             const SizedBox(height: 16),
             const Text('BRICK\nBREAKER',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 44, fontWeight: FontWeight.w900, color: Colors.white, height: 1.05)),
+                style: TextStyle(
+                    fontSize: 44,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
+                    height: 1.05)),
             const SizedBox(height: 8),
-            Text('🏆 High score: ${s.highScore}   •   🧱 Bricks broken: ${s.totalBricksBroken}',
-                style: const TextStyle(color: Colors.white70, fontSize: 16)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                  '🏆 High score: ${s.highScore}   •   🧱 Bricks broken: ${s.totalBricksBroken}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70, fontSize: 16)),
+            ),
             const SizedBox(height: 22),
             MenuButton(
               label: 'Play  (Level ${min(s.unlockedLevel, kTotalLevels)})',
               icon: Icons.play_arrow,
               color: Colors.green.shade600,
               onTap: () => _open(GameScreen(
-                  state: s, level: min(s.unlockedLevel, kTotalLevels), endless: false)),
+                  state: s,
+                  level: min(s.unlockedLevel, kTotalLevels),
+                  endless: false)),
             ),
             MenuButton(
               label: 'Levels',
@@ -286,8 +399,10 @@ class _HomeScreenState extends State<HomeScreen> {
               onTap: () => _open(SettingsScreen(state: s)),
             ),
             const SizedBox(height: 18),
-            const Text('Rahim Ahmad • SP24-BCS-143\nCSC303 Mobile Application Development',
-                textAlign: TextAlign.center, style: TextStyle(color: Colors.white60)),
+            const Text(
+                'Rahim Ahmad • SP24-BCS-143\nCSC303 Mobile Application Development',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white60)),
             const SizedBox(height: 22),
           ],
         ),
@@ -307,7 +422,9 @@ class LevelsScreen extends StatelessWidget {
       body: GridView.builder(
         padding: const EdgeInsets.all(20),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 3, mainAxisSpacing: 16, crossAxisSpacing: 16,
+          crossAxisCount: 3,
+          mainAxisSpacing: 16,
+          crossAxisSpacing: 16,
         ),
         itemCount: kTotalLevels,
         itemBuilder: (BuildContext context, int i) {
@@ -317,15 +434,25 @@ class LevelsScreen extends StatelessWidget {
           return InkWell(
             onTap: locked
                 ? null
-                : () => Navigator.push(context, MaterialPageRoute<void>(
-                    builder: (_) => GameScreen(state: state, level: level, endless: false))),
+                : () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                        builder: (_) => GameScreen(
+                            state: state, level: level, endless: false))),
             child: Container(
               decoration: BoxDecoration(
-                gradient: LinearGradient(colors: locked
-                    ? <Color>[Colors.grey.shade700, Colors.grey.shade900]
-                    : done
-                        ? <Color>[Colors.green.shade500, Colors.teal.shade700]
-                        : <Color>[Colors.deepOrange.shade400, Colors.red.shade700]),
+                gradient: LinearGradient(
+                    colors: locked
+                        ? <Color>[Colors.grey.shade700, Colors.grey.shade900]
+                        : done
+                            ? <Color>[
+                                Colors.green.shade500,
+                                Colors.teal.shade700
+                              ]
+                            : <Color>[
+                                Colors.deepOrange.shade400,
+                                Colors.red.shade700
+                              ]),
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: Colors.white54, width: 2),
               ),
@@ -336,13 +463,18 @@ class LevelsScreen extends StatelessWidget {
                     const Icon(Icons.lock, color: Colors.white, size: 34)
                   else
                     Text('$level',
-                        style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900, color: Colors.white)),
+                        style: const TextStyle(
+                            fontSize: 34,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white)),
                   if (!locked)
                     Text('Target ${levelTarget(level)} pts',
-                        style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 12)),
                   if (state.bestScore[level] != null)
                     Text('Best ${state.bestScore[level]}',
-                        style: const TextStyle(color: Colors.amberAccent, fontSize: 12)),
+                        style: const TextStyle(
+                            color: Colors.amberAccent, fontSize: 12)),
                 ],
               ),
             ),
@@ -374,20 +506,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Card(
             margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
             child: SwitchListTile(
-              title: const Text('Sound Effects', style: TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: const Text('Click sounds on shoot and hits'),
-              secondary: const Icon(Icons.volume_up, color: Colors.deepOrange),
-              value: s.sound,
+              title: const Text('Music',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text('Looping background music'),
+              secondary: const Icon(Icons.music_note, color: Colors.deepOrange),
+              value: s.music,
               onChanged: (bool v) async {
-                setState(() => s.sound = v);
+                setState(() => s.music = v);
                 await s.save();
+                await GameAudio.setMusic(s.music);
+                s.feedback();
               },
             ),
           ),
           Card(
             margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
             child: SwitchListTile(
-              title: const Text('Vibration', style: TextStyle(fontWeight: FontWeight.bold)),
+              title: const Text('Sound Effects',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text('Shoot, bounce, brick and power-up sounds'),
+              secondary: const Icon(Icons.volume_up, color: Colors.deepOrange),
+              value: s.sound,
+              onChanged: (bool v) async {
+                setState(() => s.sound = v);
+                await s.save();
+                s.feedback();
+              },
+            ),
+          ),
+          Card(
+            margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            child: SwitchListTile(
+              title: const Text('Vibration',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
               subtitle: const Text('Haptic feedback on brick hits'),
               secondary: const Icon(Icons.vibration, color: Colors.deepOrange),
               value: s.vibration,
@@ -402,8 +553,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             padding: EdgeInsets.all(24),
             child: Text(
               'Progress, high score and settings are saved on this device with '
-              'SharedPreferences. The game works fully offline; sounds use the '
-              'built-in system click, so no audio files are needed.',
+              'SharedPreferences. The game works fully offline; music and '
+              'sound effects are bundled WAV files in assets/audio/.',
               style: TextStyle(color: Colors.white70),
             ),
           ),
@@ -437,7 +588,8 @@ class HowToPlayScreen extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 12),
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: Text(line, style: const TextStyle(fontSize: 16, height: 1.4)),
+                child: Text(line,
+                    style: const TextStyle(fontSize: 16, height: 1.4)),
               ),
             ),
         ],
@@ -447,7 +599,11 @@ class HowToPlayScreen extends StatelessWidget {
 }
 
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, required this.state, required this.level, required this.endless});
+  const GameScreen(
+      {super.key,
+      required this.state,
+      required this.level,
+      required this.endless});
   final AppState state;
   final int level;
   final bool endless;
@@ -455,7 +611,8 @@ class GameScreen extends StatefulWidget {
   State<GameScreen> createState() => _GameScreenState();
 }
 
-class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateMixin {
+class _GameScreenState extends State<GameScreen>
+    with SingleTickerProviderStateMixin {
   late final Ticker _ticker;
   Duration _lastTick = Duration.zero;
 
@@ -480,6 +637,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
   double launchTimer = 0;
   double? nextLaunchX;
   int _hitFeedbackCooldown = 0;
+  int _bounceCooldown = 0;
 
   Random _rngForRow(int row) => Random(
       widget.level * 10000 + turn * 131 + row * 17 + (widget.endless ? 7 : 0));
@@ -510,7 +668,8 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     levelWon = false;
     score = 0;
     turn = 1;
-    ballCount = 1 + (widget.level - 1) ~/ 3; // higher levels start with more balls
+    ballCount =
+        1 + (widget.level - 1) ~/ 3; // higher levels start with more balls
     pendingExtraBalls = 0;
     wideGuideTurns = 0;
     ballsToLaunch = 0;
@@ -527,7 +686,11 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
       final double roll = rng.nextDouble();
       if (roll < 0.55) {
         final int hits = max(1, difficulty + rng.nextInt(max(2, difficulty)));
-        bricks.add(Brick(col: c, row: row, hits: hits, maxHits: hits,
+        bricks.add(Brick(
+            col: c,
+            row: row,
+            hits: hits,
+            maxHits: hits,
             isBomb: rng.nextDouble() < 0.08));
       } else if (roll < 0.63) {
         pickups.add(Pickup(col: c, row: row, type: PickupType.extraBall));
@@ -573,8 +736,10 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
       }
     }
     if (_hitFeedbackCooldown > 0) _hitFeedbackCooldown--;
+    if (_bounceCooldown > 0) _bounceCooldown--;
 
-    final bool allBack = ballsToLaunch == 0 && balls.every((Ball b) => b.returned);
+    final bool allBack =
+        ballsToLaunch == 0 && balls.every((Ball b) => b.returned);
     if (allBack && balls.isNotEmpty) {
       _endTurn();
     }
@@ -588,13 +753,16 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     if (ball.pos.dx < kBallR) {
       ball.pos = Offset(kBallR, ball.pos.dy);
       ball.vel = Offset(ball.vel.dx.abs(), ball.vel.dy);
+      _wallBounce();
     } else if (ball.pos.dx > kW - kBallR) {
       ball.pos = Offset(kW - kBallR, ball.pos.dy);
       ball.vel = Offset(-ball.vel.dx.abs(), ball.vel.dy);
+      _wallBounce();
     }
     if (ball.pos.dy < kBallR) {
       ball.pos = Offset(ball.pos.dx, kBallR);
       ball.vel = Offset(ball.vel.dx, ball.vel.dy.abs());
+      _wallBounce();
     }
 
     // Pickups.
@@ -604,9 +772,10 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
         if (p.type == PickupType.extraBall) {
           pendingExtraBalls++;
         } else {
-          wideGuideTurns = 4; // decremented at end of this turn, leaving 3 aiming turns
+          wideGuideTurns =
+              4; // decremented at end of this turn, leaving 3 aiming turns
         }
-        widget.state.feedback();
+        widget.state.feedback(soundFile: 'powerup.wav');
       }
     }
 
@@ -620,13 +789,17 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
       if (dx * dx + dy * dy < kBallR * kBallR) {
         // Reflect along the dominant axis of penetration.
         final Offset center = r.center;
-        final double ox = (kCell / 2 + kBallR) - (ball.pos.dx - center.dx).abs();
-        final double oy = (kCell / 2 + kBallR) - (ball.pos.dy - center.dy).abs();
+        final double ox =
+            (kCell / 2 + kBallR) - (ball.pos.dx - center.dx).abs();
+        final double oy =
+            (kCell / 2 + kBallR) - (ball.pos.dy - center.dy).abs();
         if (ox < oy) {
-          ball.vel = Offset(ball.pos.dx < center.dx ? -ball.vel.dx.abs() : ball.vel.dx.abs(),
+          ball.vel = Offset(
+              ball.pos.dx < center.dx ? -ball.vel.dx.abs() : ball.vel.dx.abs(),
               ball.vel.dy);
           ball.pos = Offset(
-              ball.pos.dx < center.dx ? r.left - kBallR : r.right + kBallR, ball.pos.dy);
+              ball.pos.dx < center.dx ? r.left - kBallR : r.right + kBallR,
+              ball.pos.dy);
         } else {
           ball.vel = Offset(ball.vel.dx,
               ball.pos.dy < center.dy ? -ball.vel.dy.abs() : ball.vel.dy.abs());
@@ -658,7 +831,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     brick.hits -= amount;
     score += 10 * amount;
     if (_hitFeedbackCooldown == 0) {
-      widget.state.feedback();
+      widget.state.feedback(soundFile: 'brick.wav');
       _hitFeedbackCooldown = 6;
     }
     if (brick.hits <= 0) {
@@ -666,10 +839,11 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
       widget.state.totalBricksBroken++;
       score += 20;
       if (brick.isBomb) {
-        widget.state.feedback(heavy: true);
+        widget.state.feedback(heavy: true, soundFile: 'bomb.wav');
         final List<Brick> neighbours = bricks
             .where((Brick b) =>
-                (b.col - brick.col).abs() <= 1 && (b.row - brick.row).abs() <= 1)
+                (b.col - brick.col).abs() <= 1 &&
+                (b.row - brick.row).abs() <= 1)
             .toList();
         for (final Brick n in neighbours) {
           _damageBrick(n, 3); // bomb clears/damages neighbours
@@ -688,7 +862,14 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
       launchTimer = 0;
       nextLaunchX = null;
     });
-    widget.state.feedback();
+    widget.state.feedback(soundFile: 'shoot.wav');
+  }
+
+  void _wallBounce() {
+    if (_bounceCooldown == 0) {
+      widget.state.feedback(haptic: false, soundFile: 'bounce.wav');
+      _bounceCooldown = 8;
+    }
   }
 
   Future<void> _endTurn() async {
@@ -715,7 +896,9 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
       levelWon = true;
       final AppState s = widget.state;
       s.completed.add(widget.level);
-      if (score > (s.bestScore[widget.level] ?? 0)) s.bestScore[widget.level] = score;
+      if (score > (s.bestScore[widget.level] ?? 0)) {
+        s.bestScore[widget.level] = score;
+      }
       if (widget.level >= s.unlockedLevel && widget.level < kTotalLevels) {
         s.unlockedLevel = widget.level + 1;
       }
@@ -740,6 +923,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
   }
 
   void _showEndDialog({required bool won}) {
+    widget.state.feedback(soundFile: won ? 'win.wav' : 'lose.wav');
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -771,9 +955,13 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
             ElevatedButton(
               onPressed: () {
                 Navigator.pop(ctx);
-                Navigator.pushReplacement(context, MaterialPageRoute<void>(
-                    builder: (_) =>
-                        GameScreen(state: widget.state, level: widget.level + 1, endless: false)));
+                Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute<void>(
+                        builder: (_) => GameScreen(
+                            state: widget.state,
+                            level: widget.level + 1,
+                            endless: false)));
               },
               child: const Text('Next Level ▶'),
             ),
@@ -798,7 +986,8 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    final String title = widget.endless ? 'Endless Mode' : 'Level ${widget.level}';
+    final String title =
+        widget.endless ? 'Endless Mode' : 'Level ${widget.level}';
     return gameScaffold(
       title: title,
       actions: <Widget>[
@@ -815,7 +1004,8 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
         IconButton(
           icon: const Icon(Icons.home),
           tooltip: 'Home',
-          onPressed: () => Navigator.popUntil(context, (Route<dynamic> r) => r.isFirst),
+          onPressed: () =>
+              Navigator.popUntil(context, (Route<dynamic> r) => r.isFirst),
         ),
       ],
       body: Column(
@@ -826,16 +1016,26 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
               alignment: WrapAlignment.center,
               spacing: 8,
               children: <Widget>[
-                Chip(avatar: const Icon(Icons.star, size: 18, color: Colors.amber),
-                    label: Text('Score: $score', style: const TextStyle(fontWeight: FontWeight.bold))),
-                Chip(avatar: const Icon(Icons.sports_baseball, size: 18),
-                    label: Text('Balls: $ballCount${pendingExtraBalls > 0 ? ' +$pendingExtraBalls' : ''}')),
-                Chip(avatar: const Icon(Icons.refresh, size: 18), label: Text('Turn: $turn')),
+                Chip(
+                    avatar:
+                        const Icon(Icons.star, size: 18, color: Colors.amber),
+                    label: Text('Score: $score',
+                        style: const TextStyle(fontWeight: FontWeight.bold))),
+                Chip(
+                    avatar: const Icon(Icons.sports_baseball, size: 18),
+                    label: Text(
+                        'Balls: $ballCount${pendingExtraBalls > 0 ? ' +$pendingExtraBalls' : ''}')),
+                Chip(
+                    avatar: const Icon(Icons.refresh, size: 18),
+                    label: Text('Turn: $turn')),
                 if (!widget.endless)
-                  Chip(avatar: const Icon(Icons.flag, size: 18),
+                  Chip(
+                      avatar: const Icon(Icons.flag, size: 18),
                       label: Text('Target: ${levelTarget(widget.level)}')),
                 if (wideGuideTurns > 0)
-                  Chip(avatar: const Icon(Icons.star, size: 18, color: Colors.amber),
+                  Chip(
+                      avatar:
+                          const Icon(Icons.star, size: 18, color: Colors.amber),
                       label: Text('Wide guide: $wideGuideTurns')),
               ],
             ),
@@ -846,10 +1046,13 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
                 aspectRatio: kW / kH,
                 child: LayoutBuilder(
                   builder: (BuildContext context, BoxConstraints constraints) {
-                    final Size size = Size(constraints.maxWidth, constraints.maxHeight);
+                    final Size size =
+                        Size(constraints.maxWidth, constraints.maxHeight);
                     return GestureDetector(
-                      onPanStart: (DragStartDetails d) => _updateAim(d.localPosition, size),
-                      onPanUpdate: (DragUpdateDetails d) => _updateAim(d.localPosition, size),
+                      onPanStart: (DragStartDetails d) =>
+                          _updateAim(d.localPosition, size),
+                      onPanUpdate: (DragUpdateDetails d) =>
+                          _updateAim(d.localPosition, size),
                       onPanEnd: (_) {
                         if (aiming) _shoot();
                       },
@@ -890,7 +1093,8 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
                   label: const Text('Restart'),
                 ),
                 ElevatedButton.icon(
-                  onPressed: () => Navigator.popUntil(context, (Route<dynamic> r) => r.isFirst),
+                  onPressed: () => Navigator.popUntil(
+                      context, (Route<dynamic> r) => r.isFirst),
                   icon: const Icon(Icons.home),
                   label: const Text('Home'),
                 ),
@@ -939,14 +1143,17 @@ class _GamePainter extends CustomPainter {
     canvas.scale(scale);
 
     // Play field background + danger line.
-    final Paint bg = Paint()..color = Colors.white.withOpacity(0.06);
+    final Paint bg = Paint()..color = Colors.white.withValues(alpha: 0.06);
     canvas.drawRRect(
-        RRect.fromRectAndRadius(const Rect.fromLTWH(0, 0, kW, kH), const Radius.circular(16)), bg);
+        RRect.fromRectAndRadius(
+            const Rect.fromLTWH(0, 0, kW, kH), const Radius.circular(16)),
+        bg);
     final Paint danger = Paint()
-      ..color = Colors.redAccent.withOpacity(0.8)
+      ..color = Colors.redAccent.withValues(alpha: 0.8)
       ..strokeWidth = 3;
     for (double x = 6; x < kW - 10; x += 18) {
-      canvas.drawLine(Offset(x, kLaunchY + 22), Offset(x + 10, kLaunchY + 22), danger);
+      canvas.drawLine(
+          Offset(x, kLaunchY + 22), Offset(x + 10, kLaunchY + 22), danger);
     }
 
     // Aim guide (dotted). Wide-guide power-up: longer + two side lines.
@@ -960,7 +1167,7 @@ class _GamePainter extends CustomPainter {
           final Offset p = Offset(launchX + cos(a) * d, kLaunchY + sin(a) * d);
           if (p.dx < 6 || p.dx > kW - 6 || p.dy < 6) break;
           canvas.drawCircle(p, wideGuide ? 4.5 : 3.5,
-              Paint()..color = Colors.white.withOpacity(0.85));
+              Paint()..color = Colors.white.withValues(alpha: 0.85));
         }
       }
     }
@@ -972,13 +1179,17 @@ class _GamePainter extends CustomPainter {
           : kBrickColors[(b.hits - 1).clamp(0, kBrickColors.length - 1)];
       final Rect r = b.rect;
       final RRect rr = RRect.fromRectAndRadius(r, const Radius.circular(10));
-      canvas.drawRRect(
-          rr.shift(const Offset(3, 4)), Paint()..color = Colors.black.withOpacity(0.4));
+      canvas.drawRRect(rr.shift(const Offset(3, 4)),
+          Paint()..color = Colors.black.withValues(alpha: 0.4));
       final Paint fill = Paint()
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: <Color>[base.withOpacity(0.55), base, base.withOpacity(0.8)],
+          colors: <Color>[
+            base.withValues(alpha: 0.55),
+            base,
+            base.withValues(alpha: 0.8)
+          ],
         ).createShader(r);
       canvas.drawRRect(rr, fill);
       canvas.drawRRect(
@@ -990,16 +1201,27 @@ class _GamePainter extends CustomPainter {
       // Top shine for a glossy 3D look.
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-            Rect.fromLTWH(r.left + 5, r.top + 4, r.width - 10, 14), const Radius.circular(7)),
-        Paint()..color = Colors.white.withOpacity(0.35),
+            Rect.fromLTWH(r.left + 5, r.top + 4, r.width - 10, 14),
+            const Radius.circular(7)),
+        Paint()..color = Colors.white.withValues(alpha: 0.35),
       );
       final String label = b.isBomb ? '💣${b.hits}' : '${b.hits}';
       final TextPainter tp = TextPainter(
         text: TextSpan(
           text: label,
           style: const TextStyle(
-              color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900,
-              shadows: <Shadow>[Shadow(color: Colors.black54, offset: Offset(1, 2), blurRadius: 2)]),
+              color: Colors.white,
+              fontSize: 21,
+              fontWeight: FontWeight.w900,
+              fontFamily: 'Roboto',
+              fontFamilyFallback: <String>[
+                'Noto Color Emoji',
+                'Noto Sans Symbols 2'
+              ],
+              shadows: <Shadow>[
+                Shadow(
+                    color: Colors.black54, offset: Offset(1, 2), blurRadius: 2)
+              ]),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -1010,8 +1232,12 @@ class _GamePainter extends CustomPainter {
     for (final Pickup p in pickups) {
       if (p.collected) continue;
       final bool extra = p.type == PickupType.extraBall;
-      canvas.drawCircle(p.center, 17,
-          Paint()..color = (extra ? Colors.green : Colors.amber).withOpacity(0.25));
+      canvas.drawCircle(
+          p.center,
+          17,
+          Paint()
+            ..color =
+                (extra ? Colors.green : Colors.amber).withValues(alpha: 0.25));
       canvas.drawCircle(
           p.center,
           14,
@@ -1024,7 +1250,13 @@ class _GamePainter extends CustomPainter {
           text: extra ? '+1' : '★',
           style: TextStyle(
               color: extra ? Colors.greenAccent : Colors.amberAccent,
-              fontSize: 16, fontWeight: FontWeight.w900),
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
+              fontFamily: 'Roboto',
+              fontFamilyFallback: const <String>[
+                'Noto Color Emoji',
+                'Noto Sans Symbols 2'
+              ]),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -1041,7 +1273,11 @@ class _GamePainter extends CustomPainter {
       final TextPainter tp = TextPainter(
         text: TextSpan(
           text: '×$ballCount',
-          style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+              color: Colors.white,
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+              fontFamily: 'Roboto'),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -1050,11 +1286,19 @@ class _GamePainter extends CustomPainter {
 
     if (paused) {
       canvas.drawRect(const Rect.fromLTWH(0, 0, kW, kH),
-          Paint()..color = Colors.black.withOpacity(0.55));
+          Paint()..color = Colors.black.withValues(alpha: 0.55));
       final TextPainter tp = TextPainter(
         text: const TextSpan(
           text: '⏸ PAUSED',
-          style: TextStyle(color: Colors.white, fontSize: 38, fontWeight: FontWeight.w900),
+          style: TextStyle(
+              color: Colors.white,
+              fontSize: 38,
+              fontWeight: FontWeight.w900,
+              fontFamily: 'Roboto',
+              fontFamilyFallback: <String>[
+                'Noto Color Emoji',
+                'Noto Sans Symbols 2'
+              ]),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -1064,7 +1308,7 @@ class _GamePainter extends CustomPainter {
 
   void _drawBall(Canvas canvas, Offset pos) {
     canvas.drawCircle(pos + const Offset(2, 3), kBallR,
-        Paint()..color = Colors.black.withOpacity(0.35));
+        Paint()..color = Colors.black.withValues(alpha: 0.35));
     final Paint fill = Paint()
       ..shader = const RadialGradient(
         center: Alignment(-0.4, -0.4),

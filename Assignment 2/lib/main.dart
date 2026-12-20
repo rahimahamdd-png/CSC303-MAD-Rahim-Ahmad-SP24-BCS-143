@@ -126,10 +126,9 @@ class StudentCardPage extends StatelessWidget {
                       ),
                       const SizedBox(height: 20),
 
-                      // Student image (initials avatar).
-                      // To use a real photo, add the photo in the
-                      // assets folder and use backgroundImage:
-                      // AssetImage('assets/student.jpg')
+                      // Student photo from assets/student.jpg.
+                      // If the photo cannot be loaded, the initials
+                      // avatar (RA) is shown as a fallback.
                       Container(
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
@@ -138,16 +137,30 @@ class StudentCardPage extends StatelessWidget {
                             width: 3,
                           ),
                         ),
-                        child: const CircleAvatar(
-                          radius: 55,
-                          backgroundColor: Colors.white,
-                          child: Text(
-                            'RA',
-                            style: TextStyle(
-                              color: Color(0xFF1A237E),
-                              fontSize: 40,
-                              fontWeight: FontWeight.bold,
-                            ),
+                        child: ClipOval(
+                          child: Image.asset(
+                            'assets/student.jpg',
+                            width: 110,
+                            height: 110,
+                            fit: BoxFit.cover,
+                            errorBuilder: (
+                              BuildContext context,
+                              Object error,
+                              StackTrace? stackTrace,
+                            ) {
+                              return const CircleAvatar(
+                                radius: 55,
+                                backgroundColor: Colors.white,
+                                child: Text(
+                                  'RA',
+                                  style: TextStyle(
+                                    color: Color(0xFF1A237E),
+                                    fontSize: 40,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                         ),
                       ),

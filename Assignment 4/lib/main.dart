@@ -87,8 +87,8 @@ Widget syncChip(String status) {
       syncStatusLabel(status),
       style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.bold),
     ),
-    backgroundColor: color.withOpacity(0.12),
-    side: BorderSide(color: color.withOpacity(0.4)),
+    backgroundColor: color.withValues(alpha: 0.12),
+    side: BorderSide(color: color.withValues(alpha: 0.4)),
     visualDensity: VisualDensity.compact,
   );
 }
@@ -111,6 +111,7 @@ class _StudentListScreenState extends State<StudentListScreen> {
   bool _loading = true;
   int _pendingCount = 0;
   int _failedCount = 0;
+  int _totalCount = 0;
 
   @override
   void initState() {
@@ -141,11 +142,13 @@ class _StudentListScreenState extends State<StudentListScreen> {
     final students = await _db.getStudents(query: _searchController.text);
     final pending = await _db.countByStatus('pending');
     final failed = await _db.countByStatus('failed');
+    final total = await _db.countVisible();
     if (!mounted) return;
     setState(() {
       _students = students;
       _pendingCount = pending;
       _failedCount = failed;
+      _totalCount = total;
       _loading = false;
     });
   }
@@ -215,6 +218,42 @@ class _StudentListScreenState extends State<StudentListScreen> {
     }
   }
 
+  /// Shown while the Supabase placeholders are unchanged, so it is
+  /// always clear that records are local-only and honestly Pending —
+  /// nothing has reached the cloud yet.
+  Widget _localModeBanner() {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.amber.shade200,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.amber.shade700),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.offline_bolt, color: Colors.black87, size: 24),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Local / offline mode — Supabase keys not added yet. '
+              'Records save in SQLite on this device and stay Pending '
+              'until you paste your Supabase URL + anon key in '
+              'lib/main.dart.',
+              style: TextStyle(
+                color: Colors.black87,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _syncStatusCard() {
     final state = _syncService.state;
     IconData icon;
@@ -249,14 +288,15 @@ class _StudentListScreenState extends State<StudentListScreen> {
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: ListTile(
         leading: Icon(icon, color: color, size: 30),
-        title: Text(
-          'Cloud Sync: ${_syncService.stateLabel}',
-          style: const TextStyle(fontWeight: FontWeight.bold),
+        title: const Text(
+          'Cloud Sync',
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
         subtitle: Text(
+          '${_syncService.stateLabel}\n'
           '${_syncService.message}\n'
-          'Pending: $_pendingCount   Failed: $_failedCount   '
-          'Total students: ${_students.length}',
+          'Pending $_pendingCount  •  Failed $_failedCount  •  '
+          'Total $_totalCount',
         ),
         trailing: IconButton(
           icon: const Icon(Icons.sync),
@@ -287,6 +327,7 @@ class _StudentListScreenState extends State<StudentListScreen> {
       ),
       body: Column(
         children: [
+          if (!_isConfigured) _localModeBanner(),
           _syncStatusCard(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),

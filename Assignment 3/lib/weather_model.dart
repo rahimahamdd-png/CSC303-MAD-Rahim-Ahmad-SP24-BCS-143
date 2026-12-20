@@ -23,6 +23,11 @@ class Weather {
   final DateTime? sunrise;
   final DateTime? sunset;
 
+  /// True only for the clearly-labelled sample data shown while the
+  /// OpenWeatherMap API key is still the placeholder. Real API results
+  /// always have this set to false.
+  final bool isDemo;
+
   const Weather({
     required this.cityName,
     required this.country,
@@ -38,6 +43,7 @@ class Weather {
     required this.icon,
     this.sunrise,
     this.sunset,
+    this.isDemo = false,
   });
 
   /// Full URL of the official OpenWeatherMap weather icon (4x size).

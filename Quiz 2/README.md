@@ -50,10 +50,15 @@ Table: `patients`
 
 ```
 Quiz 2/
+├── android/                 # Android platform folder (app label:
+│                            #   "Quiz 2 - Doctor App")
 ├── lib/
 │   ├── main.dart            # UI screens (dashboard/list, detail, form)
 │   ├── database_helper.dart # SQLite CRUD + dashboard counts
 │   └── models.dart          # Patient model
+├── test/
+│   ├── capture_test.dart    # Golden test that captures the screenshots
+│   └── sample_report.png    # Sample attachment image used in captures
 ├── pubspec.yaml
 ├── screenshots/
 └── README.md
@@ -61,12 +66,11 @@ Quiz 2/
 
 ## How to Run
 
-If the Android/iOS platform folders are missing, generate them first
-(this keeps `lib/` and `pubspec.yaml` as they are):
+The `android/` platform folder is included, so the project runs
+directly:
 
 ```bash
 cd "Quiz 2"
-flutter create .
 flutter pub get
 flutter run
 ```
@@ -75,16 +79,25 @@ Then test on an Android emulator or a physical device: add a patient,
 attach a document/image, close the app, reopen it — the patient and
 attachment are still there: the file is copied into app documents storage (`path_provider`) and its stored path is kept in SQLite. Tap an attachment on the patient detail screen to open it (`open_filex`); images also show a preview.
 
-> Note: if `flutter create .` overwrites `lib/main.dart`, restore it
-> from this folder's copy before running.
 
 ## Screenshots
 
-The `screenshots/` folder contains preview screenshots of the app
-screens (dashboard/patient list, add patient, patient detail with
-attachment, edit patient, delete confirmation). These are previews —
-after running the app on your emulator/device, replace them with
-3–6 real device screenshots before uploading to GitHub.
+The `screenshots/` folder contains **real screenshots** of the
+actual app UI (dashboard/patient list, add patient, patient detail
+with attachment, edit patient, delete confirmation), captured at
+phone size (390x844) by the golden test in `test/capture_test.dart`.
+The dashboard capture uses real SQLite data (sample patients seeded
+through `DatabaseHelper`; `sqflite_common_ffi` is a dev-only
+dependency used so SQLite also works in tests). Regenerate them
+with:
+
+```bash
+flutter test --update-goldens test/capture_test.dart
+```
+
+Note: the captures show appointment dates relative to the capture
+day, so re-running the golden test on a later date will show date
+differences until the screenshots are regenerated.
 
 ## Viva Points
 

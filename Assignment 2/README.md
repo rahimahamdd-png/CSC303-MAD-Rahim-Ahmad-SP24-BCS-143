@@ -19,9 +19,10 @@ for every information row.
   and shadow
 - University name header: **COMSATS University, Vehari Campus**
 - "STUDENT ID CARD" badge
-- Student image area using `CircleAvatar` with initials **RA**
-  (no external asset needed; see `assets/README.txt` to add a
-  real photo)
+- Real student photo (`assets/student.jpg`, declared in
+  `pubspec.yaml`) shown in the circular avatar with `Image.asset`;
+  if the photo cannot be loaded, initials **RA** are shown as a
+  fallback (see `assets/README.txt`)
 - Student name: **Rahim Ahmad**
 - Registration number: **SP24-BCS-143**
 - Information rows with icons:
@@ -39,40 +40,29 @@ for every information row.
 
 ```
 Assignment 2/
+├── android/             # Android platform folder (app label:
+│                        #   "Assignment 2 - Student Card")
 ├── lib/
 │   └── main.dart        # Complete app code
 ├── assets/
-│   └── README.txt       # How to add a real student photo
+│   ├── student.jpg      # Real student photo shown on the card
+│   └── README.txt       # How to change the photo
+├── test/
+│   └── capture_test.dart # Golden test that captures the screenshots
 ├── pubspec.yaml
 ├── README.md
-└── screenshots/         # Preview screenshots (see note below)
+└── screenshots/         # Real app screenshots (see note below)
 ```
 
 ## How to Run
 
-1. Open this folder in VS Code / Android Studio.
-2. If the platform folders (android, ios, web, etc.) are missing,
-   generate them first:
+The `android/` platform folder is included, so the project runs
+directly:
 
-   ```
-   flutter create .
-   ```
-
-   > Note: `flutter create .` overwrites `lib/main.dart` (and may regenerate
-   > `pubspec.yaml`). Back up `lib/` and `pubspec.yaml` first, run it,
-   > then restore the backed-up files before continuing.
-
-3. Get the packages:
-
-   ```
-   flutter pub get
-   ```
-
-4. Run the app on a device or emulator:
-
-   ```
-   flutter run
-   ```
+```
+flutter pub get
+flutter run
+```
 
 No extra packages are needed — the app only uses Flutter's built-in
 material library.
@@ -88,10 +78,18 @@ https://github.com/rahimahamdd-png/CSC303-MAD-Rahim-Ahmad-SP24-BCS-143/tree/main
 
 ## Screenshots
 
-The images in the `screenshots/` folder are **preview screenshots**
-that show how the app screens look. After running the app on your own
-device/emulator, replace them with real device screenshots before
-final submission.
+The images in the `screenshots/` folder are **real screenshots** of
+the actual app UI (including the student photo), captured at phone
+size (390x844) by the golden test in `test/capture_test.dart`.
+Regenerate them any time with:
+
+```
+flutter test --update-goldens test/capture_test.dart
+```
+
+Note: the email on the card
+(`rahim.ahmad@student.comsats.edu.pk`) is a **placeholder** — replace
+it in `lib/main.dart` with the real email if needed.
 
 ## Viva Points
 
@@ -99,9 +97,10 @@ final submission.
    `BoxDecoration` that provides the gradient (`LinearGradient`),
    rounded corners (`BorderRadius.circular`) and shadow
    (`BoxShadow`) in one place.
-2. **CircleAvatar:** Used for the student image. It can show initials
-   as a `Text` child, or a real photo using `backgroundImage` with an
-   `AssetImage` from the assets folder (declared in `pubspec.yaml`).
+2. **Student photo:** `Image.asset('assets/student.jpg')` inside a
+   `ClipOval` shows the real photo (declared under `assets:` in
+   `pubspec.yaml`); its `errorBuilder` falls back to a `CircleAvatar`
+   with the initials **RA** if the photo cannot be loaded.
 3. **Reusable widget:** The `_InfoRow` widget is written once and
    reused for every information row, which keeps the code short and
    consistent. It receives `icon`, `label` and `value` as parameters.

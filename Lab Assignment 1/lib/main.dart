@@ -31,6 +31,7 @@ class RecordsApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
+        fontFamily: 'Roboto',
         colorScheme: ColorScheme.fromSeed(seedColor: kPrimary),
         scaffoldBackgroundColor: kBackground,
         appBarTheme: const AppBarTheme(
@@ -229,7 +230,7 @@ class _RecordsListScreenState extends State<RecordsListScreen> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Icon(Icons.folder_open_outlined,
-                size: 84, color: kPrimary.withOpacity(0.45)),
+                size: 84, color: kPrimary.withValues(alpha: 0.45)),
             const SizedBox(height: 16),
             const Text('No records yet',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
@@ -259,15 +260,13 @@ class _RecordsListScreenState extends State<RecordsListScreen> {
           children: <Widget>[
             CircleAvatar(
               radius: 32,
-              backgroundColor: kPrimary.withOpacity(0.12),
+              backgroundColor: kPrimary.withValues(alpha: 0.12),
               backgroundImage:
                   hasImage ? FileImage(File(record.imagePath!)) : null,
               child: hasImage
                   ? null
                   : Text(
-                      record.name.isEmpty
-                          ? '?'
-                          : record.name[0].toUpperCase(),
+                      record.name.isEmpty ? '?' : record.name[0].toUpperCase(),
                       style: const TextStyle(
                           fontSize: 26,
                           fontWeight: FontWeight.bold,
@@ -380,8 +379,8 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
       final Directory docs = await getApplicationDocumentsDirectory();
       final Directory dir = Directory(p.join(docs.path, 'record_images'));
       if (!await dir.exists()) await dir.create(recursive: true);
-      final String stored = p.join(dir.path,
-          '${DateTime.now().millisecondsSinceEpoch}_${picked.name}');
+      final String stored = p.join(
+          dir.path, '${DateTime.now().millisecondsSinceEpoch}_${picked.name}');
       await File(picked.path).copy(stored);
       if (!mounted) return;
       setState(() => _imagePath = stored);
@@ -452,8 +451,7 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bool hasImage =
-        _imagePath != null && File(_imagePath!).existsSync();
+    final bool hasImage = _imagePath != null && File(_imagePath!).existsSync();
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEdit ? 'Edit Record' : 'Add Record',
@@ -471,7 +469,7 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
                   children: <Widget>[
                     CircleAvatar(
                       radius: 58,
-                      backgroundColor: kPrimary.withOpacity(0.12),
+                      backgroundColor: kPrimary.withValues(alpha: 0.12),
                       backgroundImage:
                           hasImage ? FileImage(File(_imagePath!)) : null,
                       child: hasImage

@@ -36,6 +36,10 @@
     records stay on the device and retry automatically
 - **Validation:** all fields required, contact number must contain
   10–15 digits
+- **Local / offline mode banner:** while the Supabase placeholders are
+  unchanged, a yellow banner at the top of the list says records save in
+  SQLite on this device and stay **Pending** until keys are pasted —
+  sync status is never shown as Synced before data reaches Supabase
 
 ## Project Structure
 
@@ -45,7 +49,11 @@ Assignment 4/
 │   ├── main.dart             (UI: list, search, add/edit form, sync card)
 │   ├── database_helper.dart  (Student model + local SQLite database)
 │   └── sync_service.dart     (connectivity listener + Supabase upsert sync)
-├── screenshots/              (preview screenshots — replace with real ones)
+├── android/                  (Android platform folder, INTERNET permission
+│                              set, app label "Student Records")
+├── test/capture_test.dart    (golden screenshot captures; uses the
+│                              test-only sqflite_common_ffi package)
+├── screenshots/              (real captures of the app UI, local mode)
 ├── pubspec.yaml
 └── README.md
 ```
@@ -97,10 +105,10 @@ Assignment 4/
 
    Replace both placeholders with your own values.
    **Never put the `service_role` key in the app.**
-6. Stop the app completely and run it again. The sync status card
-   should change from "Supabase keys not added yet" to Synced/Pending,
-   and records you add will appear in Supabase under
-   **Table Editor -> students**.
+6. Stop the app completely and run it again. The yellow local-mode
+   banner disappears, the sync status card changes from "Keys not added
+   yet" to Synced/Pending, and records you add will appear in Supabase
+   under **Table Editor -> students**.
 
 > Important: no real Supabase keys are included in this project.
 > Until you paste your own keys, the app still works fully offline
@@ -135,20 +143,17 @@ same record many times can never create duplicate cloud rows.
 
 ## How to Run
 
-If the `android/`, `ios/` etc. platform folders are missing (this
-submission contains the Dart code), generate them once:
+The `android/` platform folder **is included** (INTERNET permission
+already set).
 
 ```bash
 cd "Assignment 4"
-flutter create .
 flutter pub get
-flutter run
+flutter run          # local/offline mode works immediately, no keys needed
 ```
 
-`flutter create .` DOES overwrite `lib/main.dart` (and may regenerate
-`pubspec.yaml`). Back up `lib/` and `pubspec.yaml` first, run it, then
-restore the backed-up files before `flutter pub get`. After pasting your Supabase keys, stop the app
-completely and run it again.
+After pasting your Supabase keys, stop the app completely and run it
+again so cloud sync starts.
 
 Test flow for the demo/viva:
 
@@ -165,20 +170,21 @@ Test flow for the demo/viva:
 
 ## Screenshots Needed for Submission
 
-The `screenshots/` folder contains **preview screenshots** showing how
-each screen looks. **Replace them with real screenshots from your own
-phone/emulator after running the app.** The Supabase backend
-screenshot must be from your own Supabase project.
+The `screenshots/` folder contains **real captures of the actual app
+UI**, rendered by golden tests (`test/capture_test.dart`, phone size
+390×844) against a real SQLite database seeded by the test with sample
+records (the app itself starts empty), in local/offline mode:
+`01-student-list-local-mode`, `02-add-student-form`,
+`03-search-student`, `04-offline-pending-sync`, `05-edit-student`,
+`06-delete-confirmation`. Regenerate with
+`flutter test --update-goldens`.
 
-Take at least these screenshots:
+**Still needed from you after pasting your own Supabase keys** (cannot
+be captured without your account, deliberately not faked):
 
-1. **Student list** with records and sync status card
-2. **Add Student form** (filled)
-3. **Search** showing filtered results
-4. **Edit / Delete** (edit form or delete confirmation dialog)
-5. **Offline Pending** records (internet off) and **Synced** records
-   (internet on)
-6. **Supabase `students` table** (Table Editor showing synced rows)
+1. **Synced records** (green Synced chips, internet on)
+2. **Supabase `students` table** (Table Editor showing synced rows)
+3. Fresh phone/emulator screenshots for the final submission
 
 ## Viva Points
 

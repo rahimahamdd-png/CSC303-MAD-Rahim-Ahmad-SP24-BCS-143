@@ -20,11 +20,22 @@ dependencies:
   share_plus: ^10.1.2
   pdf: ^3.11.1
   flutter_local_notifications: ^18.0.1
+  printing: ^5.14.3
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  sqflite_common_ffi: ^2.4.8
 
 flutter:
   uses-material-design: true
+
+# pdf 3.12 pins archive <4.1.0, but image 4.11 (pulled in by pdf/
+# printing) calls ZLibDecoder.decodeLazy, which the archive version
+# pdf allows does not have. Without this override the app fails to
+# compile ("The method 'decodeLazy' isn't defined"). Tested with
+# archive 4.7.1. Remove once pdf and syncfusion_flutter_pdfviewer
+# can both move to versions that agree on xml/archive.
+dependency_overrides:
+  archive: 4.7.1

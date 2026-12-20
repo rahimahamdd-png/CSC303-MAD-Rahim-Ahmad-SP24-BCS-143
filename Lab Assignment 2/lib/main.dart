@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 // ============================================================
@@ -16,6 +18,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 //   SUPABASE_URL      = "Project URL"
 //   SUPABASE_ANON_KEY = "anon public" key
 // Never share your service_role key in a mobile app.
+//
+// DEMO MODE: while the placeholders below are unchanged, the app runs a
+// clearly-labelled LOCAL demo auth (register/login/home/logout stored on
+// this device with SharedPreferences) so every screen works before keys
+// are added. Paste real keys and the same screens use Supabase Auth.
 const String supabaseUrl = 'YOUR_SUPABASE_URL';
 const String supabaseAnonKey = 'YOUR_SUPABASE_ANON_KEY';
 
@@ -47,43 +54,173 @@ class LabAssignment2App extends StatelessWidget {
           border: OutlineInputBorder(),
         ),
       ),
-      home: _isConfigured ? const AuthGate() : const SetupScreen(),
+      home: _isConfigured ? const AuthGate() : const DemoAuthGate(),
     );
   }
 }
 
-/// Shown until Rahim pastes his own Supabase URL and anon key above.
-class SetupScreen extends StatelessWidget {
-  const SetupScreen({super.key});
+// ------------------------- Demo mode (local auth) -------------------------
+//
+// Used ONLY while supabaseUrl/supabaseAnonKey above are placeholders.
+// Accounts live in SharedPreferences on this device: no server, no email
+// confirmation, and passwords are stored as plain text — so never use a
+// real password in demo mode. Real Supabase Auth hashes passwords on the
+// server; paste real keys above to switch to it.
+
+class DemoUser {
+  const DemoUser({required this.email, required this.id});
+  final String email;
+  final String id;
+}
+
+class DemoAuthException implements Exception {
+  const DemoAuthException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+class DemoAuth {
+  DemoAuth._();
+
+  static const String usersKey = 'demo_users_v1';
+  static const String sessionKey = 'demo_session_email_v1';
+
+  static Future<Map<String, dynamic>> _users(SharedPreferences prefs) async {
+    final raw = prefs.getString(usersKey);
+    if (raw == null || raw.isEmpty) return <String, dynamic>{};
+    return jsonDecode(raw) as Map<String, dynamic>;
+  }
+
+  static Future<DemoUser> register(String email, String password) async {
+    final prefs = await SharedPreferences.getInstance();
+    final users = await _users(prefs);
+    final key = email.trim().toLowerCase();
+    if (users.containsKey(key)) {
+      throw const DemoAuthException(
+        'User already registered (demo mode). Please log in.',
+      );
+    }
+    final id = 'demo-user-${(users.length + 1).toString().padLeft(3, '0')}';
+    users[key] = <String, String>{'password': password, 'id': id};
+    await prefs.setString(usersKey, jsonEncode(users));
+    return DemoUser(email: key, id: id);
+  }
+
+  static Future<DemoUser> login(String email, String password) async {
+    final prefs = await SharedPreferences.getInstance();
+    final users = await _users(prefs);
+    final key = email.trim().toLowerCase();
+    final record = users[key] as Map<String, dynamic>?;
+    if (record == null || record['password'] != password) {
+      throw const DemoAuthException(
+        'Invalid login credentials (demo mode). '
+        'Check your email/password, or register first.',
+      );
+    }
+    await prefs.setString(sessionKey, key);
+    return DemoUser(email: key, id: record['id'] as String);
+  }
+
+  static Future<DemoUser?> currentUser() async {
+    final prefs = await SharedPreferences.getInstance();
+    final email = prefs.getString(sessionKey);
+    if (email == null) return null;
+    final users = await _users(prefs);
+    final record = users[email] as Map<String, dynamic>?;
+    if (record == null) return null;
+    return DemoUser(email: email, id: record['id'] as String);
+  }
+
+  static Future<void> logout() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(sessionKey);
+  }
+}
+
+/// Banner shown on every screen in demo mode so local demo accounts are
+/// never mistaken for real Supabase authentication.
+class DemoModeBanner extends StatelessWidget {
+  const DemoModeBanner({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Supabase Setup Required')),
-      body: const Padding(
-        padding: EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.settings, size: 56, color: Colors.teal),
-            SizedBox(height: 16),
-            Text(
-              'Add your Supabase keys',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-            ),
-            SizedBox(height: 12),
-            Text(
-              'Open lib/main.dart and replace YOUR_SUPABASE_URL and '
-              'YOUR_SUPABASE_ANON_KEY at the top of the file with the '
-              'Project URL and anon public key from your own Supabase '
-              'project (Dashboard -> Settings -> API).\n\n'
-              'Then stop the app completely and run it again.\n\n'
-              'Rahim Ahmad — SP24-BCS-143',
-              style: TextStyle(fontSize: 16, height: 1.5),
-            ),
-          ],
-        ),
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.amber.shade200,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.amber.shade700),
       ),
+      child: const Row(
+        children: [
+          Icon(Icons.info_outline, color: Colors.black87, size: 22),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Demo mode — add Supabase keys in lib/main.dart. '
+              'Local accounts only, stored on this device. '
+              'Do not use a real password.',
+              style: TextStyle(
+                color: Colors.black87,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Demo-mode equivalent of [AuthGate]: restores the local session on
+/// start, then shows Home (logged in) or Login (logged out).
+class DemoAuthGate extends StatefulWidget {
+  const DemoAuthGate({super.key});
+
+  @override
+  State<DemoAuthGate> createState() => _DemoAuthGateState();
+}
+
+class _DemoAuthGateState extends State<DemoAuthGate> {
+  DemoUser? _user;
+  bool _checkingSession = true;
+
+  @override
+  void initState() {
+    super.initState();
+    DemoAuth.currentUser().then((user) {
+      if (mounted) {
+        setState(() {
+          _user = user;
+          _checkingSession = false;
+        });
+      }
+    });
+  }
+
+  Future<void> _logout() async {
+    await DemoAuth.logout();
+    if (!mounted) return;
+    setState(() => _user = null);
+    showMessage(context, 'Logged out successfully. (Demo mode)');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_checkingSession) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_user != null) {
+      return HomeScreen(demoUser: _user, onDemoLogout: _logout);
+    }
+    return LoginScreen(
+      onDemoLogin: (user) => setState(() => _user = user),
     );
   }
 }
@@ -219,6 +356,36 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
     try {
+      if (!_isConfigured) {
+        // Demo mode: create the local account, explain that no email
+        // confirmation exists without Supabase, then go to Login.
+        await DemoAuth.register(
+          _emailController.text.trim(),
+          _passwordController.text,
+        );
+        if (!mounted) return;
+        setState(() => _loading = false);
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Registered (Demo Mode)'),
+            content: const Text(
+              'Your demo account was created on this device only.\n\n'
+              'No confirmation email was sent — email confirmation '
+              'works only with real Supabase keys (add them in '
+              'lib/main.dart). Please log in with your new account.',
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Go to Login'),
+              ),
+            ],
+          ),
+        );
+        if (mounted) Navigator.of(context).pop();
+        return;
+      }
       final response = await supabase.auth.signUp(
         email: _emailController.text.trim(),
         password: _passwordController.text,
@@ -236,6 +403,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         showMessage(context, 'Registration successful! Welcome.');
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
+    } on DemoAuthException catch (e) {
+      if (mounted) showMessage(context, e.message, isError: true);
     } on AuthException catch (e) {
       if (mounted) showMessage(context, e.message, isError: true);
     } catch (e) {
@@ -263,6 +432,10 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                   'Registration',
                   'Create your account with email and password',
                 ),
+                if (!_isConfigured) ...[
+                  const SizedBox(height: 16),
+                  const DemoModeBanner(),
+                ],
                 const SizedBox(height: 28),
                 TextFormField(
                   controller: _emailController,
@@ -352,7 +525,11 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 // ------------------------- Login -------------------------
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.onDemoLogin});
+
+  /// Demo mode only: called with the local user after a successful
+  /// local login so [DemoAuthGate] can show the Home screen.
+  final void Function(DemoUser user)? onDemoLogin;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -376,12 +553,24 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
     try {
+      if (!_isConfigured) {
+        final user = await DemoAuth.login(
+          _emailController.text.trim(),
+          _passwordController.text,
+        );
+        if (!mounted) return;
+        showMessage(context, 'Login successful! Welcome back. (Demo mode)');
+        widget.onDemoLogin?.call(user);
+        return;
+      }
       await supabase.auth.signInWithPassword(
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
       if (mounted) showMessage(context, 'Login successful! Welcome back.');
       // AuthGate listens to onAuthStateChange and opens HomeScreen.
+    } on DemoAuthException catch (e) {
+      if (mounted) showMessage(context, e.message, isError: true);
     } on AuthException catch (e) {
       if (mounted) showMessage(context, e.message, isError: true);
     } catch (e) {
@@ -407,6 +596,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   'Welcome Back',
                   'Login with your registered email and password',
                 ),
+                if (!_isConfigured) ...[
+                  const SizedBox(height: 16),
+                  const DemoModeBanner(),
+                ],
                 const SizedBox(height: 28),
                 TextFormField(
                   controller: _emailController,
@@ -473,9 +666,17 @@ class _LoginScreenState extends State<LoginScreen> {
 // ------------------------- Home -------------------------
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.demoUser, this.onDemoLogout});
+
+  /// Non-null in demo mode: the locally stored demo account.
+  final DemoUser? demoUser;
+  final Future<void> Function()? onDemoLogout;
 
   Future<void> _logout(BuildContext context) async {
+    if (!_isConfigured) {
+      await onDemoLogout?.call();
+      return;
+    }
     try {
       await supabase.auth.signOut();
       if (context.mounted) {
@@ -489,7 +690,9 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = supabase.auth.currentUser;
+    final user = _isConfigured ? supabase.auth.currentUser : null;
+    final email = demoUser?.email ?? user?.email ?? 'Not available';
+    final userId = demoUser?.id ?? user?.id ?? 'Not available';
     return Scaffold(
       appBar: AppBar(
         title: const Text('Home'),
@@ -506,6 +709,10 @@ class HomeScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (!_isConfigured) ...[
+              const DemoModeBanner(),
+              const SizedBox(height: 16),
+            ],
             const CircleAvatar(
               radius: 42,
               backgroundColor: Colors.teal,
@@ -522,15 +729,15 @@ class HomeScreen extends StatelessWidget {
               child: ListTile(
                 leading: const Icon(Icons.email, color: Colors.teal),
                 title: const Text('Logged-in Email'),
-                subtitle: Text(user?.email ?? 'Not available'),
+                subtitle: Text(email),
               ),
             ),
             const SizedBox(height: 12),
             Card(
               child: ListTile(
                 leading: const Icon(Icons.badge, color: Colors.teal),
-                title: const Text('User ID'),
-                subtitle: SelectableText(user?.id ?? 'Not available'),
+                title: Text(demoUser != null ? 'User ID (demo)' : 'User ID'),
+                subtitle: SelectableText(userId),
               ),
             ),
             const SizedBox(height: 12),

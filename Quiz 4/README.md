@@ -25,10 +25,11 @@ bottom line.
 | Endless mode | Survival mode with ever-stronger bricks and high-score chasing |
 | Score | +10 per hit, +20 per brick broken; score, balls, turn and target shown as chips; high score saved |
 | Pause/Resume/Restart | Pause overlay on the field, resume, restart and home buttons (also in AppBar) |
-| Sound toggle | Sound + Vibration toggles in Settings (`SystemSound` click + `HapticFeedback`) |
+| Sound toggles | Music (real looping background music), Sound Effects (real shoot/bounce/brick/bomb/power-up/win/lose sounds) and Vibration toggles in Settings, saved with SharedPreferences; music stops/starts immediately when toggled |
+| Audio | Bundled generated WAV files in `assets/audio/` (`click`, `shoot`, `bounce`, `brick`, `bomb`, `powerup`, `win`, `lose`, 12-second looping `music`) played with the `audioplayers` package; all audio calls are error-guarded so they can never crash the game |
 | Local storage | SharedPreferences: unlocked level, completed levels, best score per level, high score, total bricks broken, settings; home screen shows high-score/bricks-broken stats (no separate achievements screen) |
 | Graphics | Colourful bricks with gradient 3D-style shading, top shine, drop shadows; glossy radial-gradient balls; responsive `AspectRatio` + `CustomPainter` scaling |
-| Offline | No internet, no external assets |
+| Offline | No internet needed; audio is bundled in `assets/audio/` |
 
 ### Game loop & physics
 The game runs on a `Ticker` (frame callback). Each frame, balls move in
@@ -50,32 +51,38 @@ so it looks correct on any screen size.
 7. Reach the target score to complete the level.
 
 ## How to Run
+The `android/` platform folder is included (app label: **Brick Breaker**),
+so no project generation step is needed:
 ```bash
 cd "Quiz 4"
-flutter create .        # only if android/ios platform folders are missing
 flutter pub get
-flutter run
+flutter run          # with an Android phone/emulator connected
 ```
-> Note: this submission contains `lib/main.dart` and `pubspec.yaml`. If the
-> platform folders (android/, ios/, etc.) are not present, run
-> `flutter create .` once inside the `Quiz 4` folder — back up `lib/`
-> and `pubspec.yaml` first, because it overwrites `lib/main.dart`,
-> then restore the backed-up files.
+To verify: `flutter analyze` (no errors) and `flutter test` (golden
+screenshot captures, see below).
 
 ## Project Structure
 ```
 Quiz 4/
+├── android/             # Android platform project (label: Brick Breaker)
+├── assets/audio/        # click/shoot/bounce/brick/bomb/powerup/win/lose/music WAVs
 ├── lib/
-│   └── main.dart        # complete game (screens, physics, painter, storage)
-├── screenshots/         # preview images (see note below)
+│   └── main.dart        # complete game (screens, physics, painter, audio, storage)
+├── screenshots/         # real captures (see note below)
+├── test/
+│   └── capture_test.dart  # golden tests that produce the screenshots
 ├── pubspec.yaml
 └── README.md
 ```
 
 ## Screenshots
-The images in `screenshots/` are **preview mockups** showing the intended
-screens (home, levels, gameplay, settings, game over). Replace them with
-real device screenshots after running the app.
+The images in `screenshots/` are **real captures** of the running app
+(390×844 @2x), produced by the golden tests in `test/capture_test.dart`
+with seeded progress (high score 1840, levels 1–3 completed): home,
+levels, gameplay (aiming, dotted guide visible), settings, game over
+(endless mode actually played in the test until a brick crossed the
+danger line), how to play and pause.
+Regenerate them any time with `flutter test --update-goldens`.
 
 ## Viva Points
 - Game loop: `Ticker` from `SingleTickerProviderStateMixin`, delta-time updates.
@@ -83,11 +90,14 @@ real device screenshots after running the app.
 - Physics: position += velocity × dt; wall reflection; circle-rectangle collision.
 - Gestures: `GestureDetector` pan start/update/end for aim-and-release shooting.
 - Persistence: `shared_preferences` for progress, scores and settings.
+- Sound/haptics: `audioplayers` — a small pool of `AudioPlayer`s for effects (shoot/bounce/brick/bomb/power-up/win/lose, with cooldowns so hits don't spam) plus one looping player for music (`GameAudio` class, try/catch guarded) — plus `HapticFeedback`.
 - Responsive design: fixed logical field scaled to screen with `AspectRatio`.
 
 ## Honest Limitations
-- Sound effects use the built-in system click and haptics; no bundled audio
-  music/effects files.
-- Screenshots are previews, to be replaced with real screenshots.
+- The music/effects are simple generated sine-tone WAV files (not studio
+  recordings); the 12-second music loop restarts from the beginning when
+  the app is resumed from the background.
+- Screenshots are real app captures from golden tests (seeded progress),
+  not photos of a physical phone.
 - Brick rows are generated randomly with a fixed seed per level/turn, so a
   level plays the same pattern each attempt (by design, for fairness).

@@ -34,38 +34,29 @@ on small screens.
 
 ```
 Quiz 1/
+├── android/             # Android platform folder (app label:
+│                        #   "Quiz 1 - Registration Form")
 ├── lib/
 │   └── main.dart        # Complete app code
+├── test/
+│   └── capture_test.dart # Golden test that captures the screenshots
 ├── pubspec.yaml
 ├── README.md
-└── screenshots/         # Preview screenshots (see note below)
+└── screenshots/         # Real app screenshots (see note below)
 ```
 
 ## How to Run
 
-1. Open this folder in VS Code / Android Studio.
-2. If the platform folders (android, ios, web, etc.) are missing,
-   generate them first:
+The `android/` platform folder is included, so the project runs
+directly:
 
-   ```
-   flutter create .
-   ```
+```
+flutter pub get
+flutter run
+```
 
-   > Note: `flutter create .` overwrites `lib/main.dart` (and may regenerate
-   > `pubspec.yaml`). Back up `lib/` and `pubspec.yaml` first, run it,
-   > then restore the backed-up files before continuing.
-
-3. Get the packages:
-
-   ```
-   flutter pub get
-   ```
-
-4. Run the app on a device or emulator:
-
-   ```
-   flutter run
-   ```
+(Use a recent Flutter, 3.32 or newer — the gender radio buttons use
+the `RadioGroup` widget.)
 
 No extra packages are needed — the app only uses Flutter's built-in
 material library.
@@ -81,10 +72,13 @@ https://github.com/rahimahamdd-png/CSC303-MAD-Rahim-Ahmad-SP24-BCS-143/tree/main
 
 ## Screenshots
 
-The images in the `screenshots/` folder are **preview screenshots**
-that show how the app screens look. After running the app on your own
-device/emulator, replace them with real device screenshots before
-final submission.
+The images in the `screenshots/` folder are **real screenshots** of
+the actual app UI, captured at phone size (390x844) by the golden
+test in `test/capture_test.dart`. Regenerate them any time with:
+
+```
+flutter test --update-goldens test/capture_test.dart
+```
 
 ## Viva Points
 

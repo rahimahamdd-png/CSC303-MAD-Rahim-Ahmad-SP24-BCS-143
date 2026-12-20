@@ -21,14 +21,25 @@
 - Session check on app start using `currentSession` and `onAuthStateChange`:
   if the user is already logged in, the app opens the Home screen directly
 - Show/hide password eye icons and loading indicators
+- **Demo mode (before keys are added):** while the Supabase placeholders
+  are unchanged, register / login / home / logout work **locally on the
+  device** (`SharedPreferences`), with a yellow "Demo mode — add Supabase
+  keys" banner on every screen. Demo accounts have no server, no email
+  confirmation, and passwords are stored as plain text on the device —
+  never use a real password in demo mode. Paste real keys (below) and
+  the same screens use real Supabase Authentication, unchanged.
 
 ## Project Structure
 
 ```
 Lab Assignment 2/
 ├── lib/
-│   └── main.dart        (complete app: Registration, Login, Home, AuthGate)
-├── screenshots/         (preview screenshots — replace with real ones)
+│   └── main.dart        (complete app: Registration, Login, Home, AuthGate,
+│                         plus local demo auth used until keys are added)
+├── android/             (Android platform folder, INTERNET permission set,
+│                         app label "Registration & Login")
+├── test/capture_test.dart (golden screenshot captures + demo-auth flow test)
+├── screenshots/         (real captures of the app UI in demo mode)
 ├── pubspec.yaml
 └── README.md
 ```
@@ -69,26 +80,23 @@ Lab Assignment 2/
    User ID — the same ID the Home screen shows.
 
 > Important: no real Supabase keys are included in this project.
-> The app shows a "Supabase Setup Required" screen until you paste
-> your own Project URL and anon key in step 5.
+> Until you paste your own Project URL and anon key in step 5, the app
+> runs in labelled **demo mode** with local on-device accounts only.
 
 ## How to Run
 
-If the `android/`, `ios/` etc. platform folders are missing (this
-submission contains the Dart code), generate them once:
+The `android/` platform folder **is included** (INTERNET permission
+already set).
 
 ```bash
 cd "Lab Assignment 2"
-flutter create .
 flutter pub get
-flutter run
+flutter run          # demo mode works immediately, no keys needed
 ```
 
-`flutter create .` DOES overwrite `lib/main.dart` (and may regenerate
-`pubspec.yaml`). Back up `lib/` and `pubspec.yaml` first, run it, then
-restore the backed-up files before `flutter pub get`. After pasting your Supabase keys, stop the app
-completely and run it again (hot reload is not enough for the
-Supabase initialization).
+After pasting your Supabase keys, stop the app completely and run it
+again (hot reload is not enough for the Supabase initialization). The
+demo banner disappears and real Supabase Auth takes over.
 
 Test flow:
 
@@ -103,21 +111,24 @@ Test flow:
 
 ## Screenshots Needed for Submission
 
-The `screenshots/` folder contains **preview screenshots** that show
-how each screen looks. **Replace them with real screenshots from your
-own phone/emulator after running the app.** The Supabase backend
-screenshot must be from your own Supabase project.
+The `screenshots/` folder contains **real captures of the actual app
+UI**, rendered by golden tests (`test/capture_test.dart`, phone size
+390×844) in demo mode, so the demo banner is visible:
+`01-registration-screen`, `02-login-screen`, `03-home-screen`
+(demo user `demo-user-001`), `04-demo-mode-note` (the honest
+"no confirmation email in demo mode" dialog) and
+`05-validation-errors`. Regenerate with `flutter test --update-goldens`.
 
-Take these 5 screenshots:
+**Still needed from you after pasting your own Supabase keys** (these
+cannot be captured without your account and are deliberately not faked):
 
-1. **Registration screen** (with fields filled)
-2. **Login screen**
-3. **Home screen** (showing your email and User ID after login)
-4. **Email Confirmation** (the confirmation email in your inbox, or the
-   "check your email" success message — skip only if you disabled
-   email confirmation, and mention that in your report)
-5. **Supabase Auth table** (Supabase Dashboard -> Authentication ->
-   Users, showing your registered email)
+1. **Email Confirmation** — the confirmation email in your inbox, or the
+   "check your email" message (skip only if you disabled email
+   confirmation, and mention that in your report)
+2. **Supabase Auth table** — Supabase Dashboard -> Authentication ->
+   Users, showing your registered email
+3. Fresh phone/emulator screenshots of Registration / Login / Home
+   showing your real email and Supabase User ID
 
 ## Viva Points
 
@@ -128,6 +139,10 @@ Take these 5 screenshots:
 - `currentSession` checks the saved session on startup;
   `onAuthStateChange` listens for login/logout events and switches
   screens automatically.
+- Demo mode vs real mode: demo accounts live only in
+  `SharedPreferences` on the device (plain-text password, demo-only);
+  Supabase Auth hashes passwords server-side. The switch is automatic:
+  placeholder keys = demo, real keys = Supabase.
 - The anon key is safe to use in a client app because access is
   controlled by Supabase Auth and Row Level Security; the
   `service_role` key bypasses security and must never be shared.

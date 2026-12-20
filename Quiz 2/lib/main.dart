@@ -23,6 +23,36 @@ const Color kPrimary = Color(0xFF0E7490); // Medical cyan-teal
 const Color kAccent = Color(0xFF0284C7); // Sky blue
 const Color kBackground = Color(0xFFF0F9FA);
 
+/// App theme (also used by the screenshot capture test).
+ThemeData buildDoctorTheme() {
+  return ThemeData(
+    useMaterial3: true,
+    colorScheme: ColorScheme.fromSeed(seedColor: kPrimary),
+    scaffoldBackgroundColor: kBackground,
+    appBarTheme: const AppBarTheme(
+      backgroundColor: kPrimary,
+      foregroundColor: Colors.white,
+      elevation: 0,
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: Colors.white,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFCFE4EA)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: kPrimary, width: 1.6),
+      ),
+    ),
+  );
+}
+
 class DoctorApp extends StatelessWidget {
   const DoctorApp({super.key});
 
@@ -31,32 +61,7 @@ class DoctorApp extends StatelessWidget {
     return MaterialApp(
       title: 'Doctor App — Rahim Ahmad',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: kPrimary),
-        scaffoldBackgroundColor: kBackground,
-        appBarTheme: const AppBarTheme(
-          backgroundColor: kPrimary,
-          foregroundColor: Colors.white,
-          elevation: 0,
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: Colors.white,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: Color(0xFFCFE4EA)),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: kPrimary, width: 1.6),
-          ),
-        ),
-      ),
+      theme: buildDoctorTheme(),
       home: const PatientListScreen(),
     );
   }
@@ -281,9 +286,9 @@ class _PatientListScreenState extends State<PatientListScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.16),
+        color: Colors.white.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.35)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
       ),
       child: Column(
         children: <Widget>[
@@ -310,7 +315,7 @@ class _PatientListScreenState extends State<PatientListScreen> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Icon(Icons.healing_outlined,
-                size: 84, color: kPrimary.withOpacity(0.45)),
+                size: 84, color: kPrimary.withValues(alpha: 0.45)),
             const SizedBox(height: 16),
             const Text('No patients yet',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
@@ -341,7 +346,7 @@ class _PatientListScreenState extends State<PatientListScreen> {
             children: <Widget>[
               CircleAvatar(
                 radius: 30,
-                backgroundColor: kPrimary.withOpacity(0.12),
+                backgroundColor: kPrimary.withValues(alpha: 0.12),
                 child: Text(
                   patient.name.isEmpty
                       ? '?'
@@ -480,7 +485,7 @@ class PatientDetailScreen extends StatelessWidget {
             Center(
               child: CircleAvatar(
                 radius: 46,
-                backgroundColor: kPrimary.withOpacity(0.12),
+                backgroundColor: kPrimary.withValues(alpha: 0.12),
                 child: Text(
                   patient.name.isEmpty
                       ? '?'
@@ -815,7 +820,7 @@ class _PatientFormScreenState extends State<PatientFormScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: DropdownButtonFormField<String>(
-                      value: _gender,
+                      initialValue: _gender,
                       decoration: const InputDecoration(
                         labelText: 'Gender *',
                         prefixIcon: Icon(Icons.wc_outlined),

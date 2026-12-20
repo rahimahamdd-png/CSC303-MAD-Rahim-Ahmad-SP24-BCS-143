@@ -93,8 +93,7 @@ class LibraryScreenState extends State<LibraryScreen> {
     if (!await libraryDir.exists()) {
       await libraryDir.create(recursive: true);
     }
-    final storedName =
-        '${DateTime.now().millisecondsSinceEpoch}_$originalName';
+    final storedName = '${DateTime.now().millisecondsSinceEpoch}_$originalName';
     final storedPath = p.join(libraryDir.path, storedName);
     await File(pickedPath).copy(storedPath);
 
@@ -112,8 +111,7 @@ class LibraryScreenState extends State<LibraryScreen> {
 
   void _showMessage(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(text)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   Future<void> _openDocument(PdfDocumentModel doc) async {
@@ -368,7 +366,8 @@ class LibraryScreenState extends State<LibraryScreen> {
               size: 36,
               color: doc.isScanned ? Colors.teal : Colors.redAccent,
             ),
-            title: Text(doc.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            title:
+                Text(doc.title, maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

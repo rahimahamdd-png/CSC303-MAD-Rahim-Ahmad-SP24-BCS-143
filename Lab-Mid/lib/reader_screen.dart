@@ -1,6 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 
@@ -12,6 +15,9 @@ import 'models.dart';
 ///    Next/previous, jump-to-page, zoom in/out, page display,
 ///    bookmarks, favorite, share, resume-from-last-page and
 ///    reading-progress saving are all wired to the controller/DB.
+///    The image icon converts the current page to a PNG image
+///    (printing package rasterizer), saves it in the app documents
+///    folder and opens the share sheet (email apps included).
 ///  * Scanned documents are saved as PDFs and open in the PDF view;
 ///    older scanned image entries open full-screen with pinch zoom.
 class ReaderScreen extends StatefulWidget {
@@ -33,9 +39,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
   bool _currentPageBookmarked = false;
   Color _readingBackground = Colors.white;
   bool _resumed = false;
+  bool _convertingPage = false;
 
-  bool get _isPdf =>
-      widget.document.filePath.toLowerCase().endsWith('.pdf');
+  bool get _isPdf => widget.document.filePath.toLowerCase().endsWith('.pdf');
 
   @override
   void initState() {
@@ -126,8 +132,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
   void _showMessage(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(text)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   Future<void> _showJumpToPageDialog() async {
@@ -228,6 +233,55 @@ class _ReaderScreenState extends State<ReaderScreen> {
     );
   }
 
+  /// Convert the current PDF page to a PNG image, save it under
+  /// <app documents>/exports/ and share it (share sheet includes
+  /// email apps, so this is also the email-export path).
+  /// Uses Printing.raster from the printing package, which
+  /// rasterizes the real PDF page (pages are 0-based there).
+  Future<void> _convertCurrentPageToImage() async {
+    if (!_isPdf || _convertingPage) return;
+    final file = File(widget.document.filePath);
+    if (!await file.exists()) {
+      _showMessage('File not found on device');
+      return;
+    }
+    setState(() => _convertingPage = true);
+    try {
+      final bytes = await file.readAsBytes();
+      final raster = await Printing.raster(
+        bytes,
+        pages: [_currentPage - 1],
+        dpi: 200,
+      ).first;
+      final pngBytes = await raster.toPng();
+
+      final docsDir = await getApplicationDocumentsDirectory();
+      final exportDir = Directory(p.join(docsDir.path, 'exports'));
+      if (!await exportDir.exists()) {
+        await exportDir.create(recursive: true);
+      }
+      final safeTitle = widget.document.title
+          .replaceAll(RegExp(r'[^A-Za-z0-9_-]+'), '_')
+          .replaceAll(RegExp(r'^_+|_+$'), '');
+      final imagePath = p.join(
+        exportDir.path,
+        '${safeTitle.isEmpty ? 'document' : safeTitle}'
+        '_page$_currentPage.png',
+      );
+      await File(imagePath).writeAsBytes(pngBytes);
+      if (!mounted) return;
+      _showMessage('Page $_currentPage saved as image');
+      await Share.shareXFiles(
+        [XFile(imagePath)],
+        text: '${widget.document.title} - page $_currentPage (PNG)',
+      );
+    } catch (e) {
+      _showMessage('Could not convert page to image: $e');
+    } finally {
+      if (mounted) setState(() => _convertingPage = false);
+    }
+  }
+
   void _zoomIn() {
     final next = (_controller.zoomLevel + 0.25).clamp(0.5, 4.0);
     _controller.zoomLevel = next.toDouble();
@@ -250,6 +304,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         title: Text(doc.title, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
+            visualDensity: VisualDensity.compact,
             icon: Icon(
               _isFavorite ? Icons.favorite : Icons.favorite_border,
               color: _isFavorite ? Colors.red : null,
@@ -259,6 +314,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
           ),
           if (_isPdf)
             IconButton(
+              visualDensity: VisualDensity.compact,
               icon: Icon(_currentPageBookmarked
                   ? Icons.bookmark
                   : Icons.bookmark_border),
@@ -267,13 +323,28 @@ class _ReaderScreenState extends State<ReaderScreen> {
             ),
           if (_isPdf)
             IconButton(
+              visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.bookmarks_outlined),
               tooltip: 'All bookmarks',
               onPressed: _showBookmarksSheet,
             ),
+          if (_isPdf)
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              icon: _convertingPage
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.image_outlined),
+              tooltip: 'Convert page to image (PNG)',
+              onPressed: _convertingPage ? null : _convertCurrentPageToImage,
+            ),
           IconButton(
+            visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.share),
-            tooltip: 'Share file',
+            tooltip: 'Share / email PDF file',
             onPressed: _shareFile,
           ),
         ],
@@ -283,8 +354,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
           ? null
           : SafeArea(
               child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [

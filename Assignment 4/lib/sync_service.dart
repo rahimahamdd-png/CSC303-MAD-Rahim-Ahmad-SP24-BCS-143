@@ -45,7 +45,7 @@ class SyncService extends ChangeNotifier {
       case SyncState.offline:
         return 'Offline — will sync automatically';
       case SyncState.notConfigured:
-        return 'Supabase keys not added yet';
+        return 'Keys not added yet';
       case SyncState.idle:
         return 'Pending';
     }
@@ -58,7 +58,7 @@ class SyncService extends ChangeNotifier {
     if (!isConfigured) {
       _state = SyncState.notConfigured;
       _message =
-          'Add your Supabase URL and anon key in lib/main.dart to enable cloud sync. Local SQLite works offline.';
+          'Add Supabase keys in lib/main.dart.';
       notifyListeners();
       return;
     }
@@ -87,6 +87,10 @@ class SyncService extends ChangeNotifier {
   Future<bool> syncPending() async {
     if (!isConfigured) {
       _state = SyncState.notConfigured;
+      _message =
+          'Local mode: add your Supabase URL and anon key in '
+          'lib/main.dart to enable cloud sync. Records are safe in '
+          'local SQLite and stay Pending.';
       notifyListeners();
       return false;
     }

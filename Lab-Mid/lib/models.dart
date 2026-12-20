@@ -1,7 +1,7 @@
-/// Data models for the PDF Reader & Utility Application.
-/// CSC303 Mobile Application Development - Lab Mid
-/// Rahim Ahmad, SP24-BCS-143, BSCS Semester 6th Section A,
-/// COMSATS University Vehari.
+// Data models for the PDF Reader & Utility Application.
+// CSC303 Mobile Application Development - Lab Mid
+// Rahim Ahmad, SP24-BCS-143, BSCS Semester 6th Section A,
+// COMSATS University Vehari.
 
 class PdfDocumentModel {
   final int? id;

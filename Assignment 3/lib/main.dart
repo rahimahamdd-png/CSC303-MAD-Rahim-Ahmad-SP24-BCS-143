@@ -9,6 +9,10 @@
 ///  - Background gradient changes with the weather condition / night
 ///  - Loading indicator + friendly error handling
 ///  - Default city "Vehari" loads on start
+///  - DEMO MODE: while the API key below is still the placeholder, the app
+///    shows clearly-labelled SAMPLE weather (banner on screen) for a few
+///    demo cities so it can be tried/screenshotted. Paste a real free key
+///    and the same screens show live OpenWeatherMap data instead.
 library;
 
 import 'package:flutter/material.dart';
@@ -27,6 +31,8 @@ import 'weather_service.dart';
 //
 //  Never share/commit a real key in a public GitHub repository.
 // ============================================================================
+// Uppercase on purpose so the paste-your-key spot is easy to find.
+// ignore: constant_identifier_names
 const String OPENWEATHER_API_KEY = 'PASTE_YOUR_API_KEY_HERE';
 
 /// Default city shown when the app starts.
@@ -75,8 +81,11 @@ class _WeatherHomePageState extends State<WeatherHomePage> {
   @override
   void initState() {
     super.initState();
-    // Load the default city (Vehari) as soon as the app opens.
-    if (!_apiKeyMissing) {
+    if (_apiKeyMissing) {
+      // Demo mode: show labelled sample weather for Vehari straight away.
+      _weather = DemoWeather.forCity(kDefaultCity);
+    } else {
+      // Load the default city (Vehari) as soon as the app opens.
       _fetchWeather(kDefaultCity);
     }
   }
@@ -107,7 +116,15 @@ class _WeatherHomePageState extends State<WeatherHomePage> {
       _errorMessage = null;
     });
     try {
-      final weather = await _service.fetchWeather(city);
+      final Weather weather;
+      if (_apiKeyMissing) {
+        // Demo mode: brief pause so the loading state is visible, then
+        // labelled sample data (or an explanation for unknown cities).
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        weather = DemoWeather.forCity(city);
+      } else {
+        weather = await _service.fetchWeather(city);
+      }
       if (!mounted) return;
       setState(() {
         _weather = weather;
@@ -189,9 +206,13 @@ class _WeatherHomePageState extends State<WeatherHomePage> {
             child: Column(
               children: <Widget>[
                 _buildHeader(),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 _buildSearchBar(),
-                const SizedBox(height: 20),
+                if (_apiKeyMissing) ...<Widget>[
+                  const SizedBox(height: 10),
+                  _buildDemoBanner(),
+                ],
+                const SizedBox(height: 14),
                 Expanded(child: _buildBody()),
                 const SizedBox(height: 8),
                 const Text(
@@ -260,9 +281,6 @@ class _WeatherHomePageState extends State<WeatherHomePage> {
   }
 
   Widget _buildBody() {
-    if (_apiKeyMissing) {
-      return _buildApiKeyNeeded();
-    }
     if (_isLoading) {
       return const Center(
         child: Column(
@@ -293,41 +311,34 @@ class _WeatherHomePageState extends State<WeatherHomePage> {
     return SingleChildScrollView(child: _buildWeatherView(weather));
   }
 
-  Widget _buildApiKeyNeeded() {
-    return Center(
-      child: Card(
-        color: Colors.white.withValues(alpha: 0.92),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: const Padding(
-          padding: EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(Icons.key, size: 52, color: Colors.orange),
-              SizedBox(height: 14),
-              Text(
-                'API Key Needed',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+  /// Shown only in demo mode (placeholder API key) so sample values are
+  /// never mistaken for live weather.
+  Widget _buildDemoBanner() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.amber.shade300,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: const Row(
+        children: <Widget>[
+          Icon(Icons.info_outline, color: Colors.black87, size: 22),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Demo data — add your OpenWeatherMap API key\n'
+              'Sample only (not live). Try: Vehari, Lahore, '
+              'Karachi, Islamabad, Multan, London.',
+              style: TextStyle(
+                color: Colors.black87,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                height: 1.3,
               ),
-              SizedBox(height: 10),
-              Text(
-                'This app uses the free OpenWeatherMap API.\n\n'
-                '1. Sign up free at openweathermap.org\n'
-                '2. Open home.openweathermap.org/api_keys\n'
-                '3. Copy your API key\n'
-                '4. Paste it into OPENWEATHER_API_KEY at the top of '
-                'lib/main.dart\n'
-                '5. Run the app again (new keys may take up to 2 hours '
-                'to activate)\n\n'
-                'Then Vehari weather will load automatically, and you '
-                'can search any city.',
-                style: TextStyle(fontSize: 15, height: 1.45),
-              ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -392,32 +403,39 @@ class _WeatherHomePageState extends State<WeatherHomePage> {
           _capitalize(weather.description),
           style: const TextStyle(color: Colors.white70, fontSize: 18),
         ),
-        Image.network(
-          weather.iconUrl,
-          width: 160,
-          height: 160,
-          fit: BoxFit.contain,
-          errorBuilder: (context, error, stackTrace) => const Icon(
-            Icons.cloud,
-            size: 120,
+        if (weather.isDemo)
+          Icon(
+            _demoIcon(weather.condition),
+            size: 100,
             color: Colors.white,
+          )
+        else
+          Image.network(
+            weather.iconUrl,
+            width: 160,
+            height: 160,
+            fit: BoxFit.contain,
+            errorBuilder: (context, error, stackTrace) => const Icon(
+              Icons.cloud,
+              size: 120,
+              color: Colors.white,
+            ),
+            loadingBuilder: (context, child, progress) {
+              if (progress == null) return child;
+              return const SizedBox(
+                width: 160,
+                height: 160,
+                child: Center(
+                  child: CircularProgressIndicator(color: Colors.white),
+                ),
+              );
+            },
           ),
-          loadingBuilder: (context, child, progress) {
-            if (progress == null) return child;
-            return const SizedBox(
-              width: 160,
-              height: 160,
-              child: Center(
-                child: CircularProgressIndicator(color: Colors.white),
-              ),
-            );
-          },
-        ),
         Text(
           '${weather.temperature.toStringAsFixed(1)}°C',
           style: const TextStyle(
             color: Colors.white,
-            fontSize: 64,
+            fontSize: 58,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -426,14 +444,14 @@ class _WeatherHomePageState extends State<WeatherHomePage> {
           '   •   ${weather.condition}',
           style: const TextStyle(color: Colors.white70, fontSize: 16),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 16),
         GridView.count(
           crossAxisCount: 2,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          childAspectRatio: 1.9,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 2.25,
           children: <Widget>[
             _detailCard(
               Icons.water_drop,
@@ -472,6 +490,27 @@ class _WeatherHomePageState extends State<WeatherHomePage> {
     );
   }
 
+  /// Local icon for demo mode (no network image needed for sample data).
+  IconData _demoIcon(String condition) {
+    switch (condition.toLowerCase()) {
+      case 'clear':
+        return Icons.wb_sunny;
+      case 'rain':
+      case 'drizzle':
+        return Icons.umbrella;
+      case 'thunderstorm':
+        return Icons.thunderstorm;
+      case 'snow':
+        return Icons.ac_unit;
+      case 'mist':
+      case 'fog':
+      case 'haze':
+        return Icons.foggy;
+      default:
+        return Icons.cloud;
+    }
+  }
+
   Widget _detailCard(IconData icon, String label, String value) {
     return Container(
       decoration: BoxDecoration(
@@ -490,17 +529,24 @@ class _WeatherHomePageState extends State<WeatherHomePage> {
               children: <Widget>[
                 Text(
                   label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Colors.white70,
                     fontSize: 13,
                   ),
                 ),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ],

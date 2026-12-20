@@ -1,7 +1,9 @@
 // Quiz 3 — Color Water Sort Puzzle Game
 // Rahim Ahmad (SP24-BCS-143), BSCS Semester 6th Section A
 // COMSATS University Vehari — CSC303 Mobile Application Development
+import 'dart:async';
 import 'dart:math';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,10 +20,63 @@ const List<Color> kLiquidColors = <Color>[
   Color(0xFFEC407A), // pink
 ];
 const List<String> kColorNames = <String>[
-  'Red', 'Blue', 'Green', 'Yellow', 'Purple', 'Orange', 'Pink'
+  'Red',
+  'Blue',
+  'Green',
+  'Yellow',
+  'Purple',
+  'Orange',
+  'Pink'
 ];
 const int kCapacity = 4;
 const int kTotalLevels = 12;
+
+/// Real bundled audio (assets/audio/*.wav, generated sine-tone sounds).
+/// Every call is guarded so an audio failure can never crash the game.
+class GameAudio {
+  /// Set by the screenshot capture tests so no platform audio is touched.
+  static bool disableForTests = false;
+
+  static final AudioPlayer _musicPlayer = AudioPlayer();
+  static final List<AudioPlayer> _sfxPlayers =
+      List<AudioPlayer>.generate(4, (_) => AudioPlayer());
+  static int _nextPlayer = 0;
+  static bool _musicPlaying = false;
+
+  /// Plays a short sound effect file from assets/audio/ (polyphonic pool).
+  static Future<void> play(String file, {double volume = 0.85}) async {
+    if (disableForTests) return;
+    try {
+      final AudioPlayer player =
+          _sfxPlayers[_nextPlayer++ % _sfxPlayers.length];
+      await player.stop();
+      await player.setVolume(volume);
+      await player.play(AssetSource('audio/$file'));
+    } catch (e) {
+      debugPrint('Sound effect failed ($file): $e');
+    }
+  }
+
+  /// Starts the looping background music, or stops it when disabled.
+  static Future<void> setMusic(bool enabled) async {
+    if (disableForTests) return;
+    try {
+      if (enabled) {
+        if (_musicPlaying) return;
+        await _musicPlayer.setReleaseMode(ReleaseMode.loop);
+        await _musicPlayer.setVolume(0.35);
+        await _musicPlayer.play(AssetSource('audio/music.wav'));
+        _musicPlaying = true;
+      } else {
+        await _musicPlayer.stop();
+        _musicPlaying = false;
+      }
+    } catch (e) {
+      _musicPlaying = false;
+      debugPrint('Background music failed: $e');
+    }
+  }
+}
 
 /// Persistent app state (progress + settings) backed by SharedPreferences.
 class AppState {
@@ -70,8 +125,8 @@ class AppState {
 
   int get totalStars => stars.values.fold(0, (int a, int b) => a + b);
 
-  void feedback({bool error = false}) {
-    if (sound) SystemSound.play(SystemSoundType.click);
+  void feedback({bool error = false, String soundFile = 'click.wav'}) {
+    if (sound) unawaited(GameAudio.play(soundFile));
     if (vibration) {
       if (error) {
         HapticFeedback.heavyImpact();
@@ -90,7 +145,8 @@ List<List<int>> generateLevel(int level) {
   final int colors = min(3 + (level - 1) ~/ 2, 7); // 3 .. 7 colours
   final Random rng = Random(1000 + level * 77);
   final List<List<int>> tubes = <List<int>>[
-    for (int c = 0; c < colors; c++) List<int>.filled(kCapacity, c),
+    for (int c = 0; c < colors; c++)
+      List<int>.filled(kCapacity, c, growable: true),
     <int>[],
     <int>[], // two empty tubes
   ];
@@ -126,16 +182,35 @@ class WaterSortApp extends StatefulWidget {
   State<WaterSortApp> createState() => _WaterSortAppState();
 }
 
-class _WaterSortAppState extends State<WaterSortApp> {
+class _WaterSortAppState extends State<WaterSortApp>
+    with WidgetsBindingObserver {
   final AppState state = AppState();
   bool _ready = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     state.load().then((_) {
       if (mounted) setState(() => _ready = true);
+      unawaited(GameAudio.setMusic(state.music));
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
+    if (!_ready) return;
+    if (lifecycle == AppLifecycleState.resumed) {
+      unawaited(GameAudio.setMusic(state.music));
+    } else if (lifecycle == AppLifecycleState.paused) {
+      unawaited(GameAudio.setMusic(false));
+    }
   }
 
   @override
@@ -154,7 +229,8 @@ class _WaterSortAppState extends State<WaterSortApp> {
   }
 }
 
-Widget gradientScaffold({required String title, required Widget body, List<Widget>? actions}) {
+Widget gradientScaffold(
+    {required String title, required Widget body, List<Widget>? actions}) {
   return Scaffold(
     appBar: AppBar(
       title: Text(title),
@@ -164,11 +240,16 @@ Widget gradientScaffold({required String title, required Widget body, List<Widge
     ),
     body: Container(
       width: double.infinity,
+      height: double.infinity,
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: <Color>[Color(0xFF311B92), Color(0xFF6A1B9A), Color(0xFF00838F)],
+          colors: <Color>[
+            Color(0xFF311B92),
+            Color(0xFF6A1B9A),
+            Color(0xFF00838F)
+          ],
         ),
       ),
       child: SafeArea(child: body),
@@ -177,7 +258,12 @@ Widget gradientScaffold({required String title, required Widget body, List<Widge
 }
 
 class MenuButton extends StatelessWidget {
-  const MenuButton({super.key, required this.label, required this.icon, required this.onTap, this.color});
+  const MenuButton(
+      {super.key,
+      required this.label,
+      required this.icon,
+      required this.onTap,
+      this.color});
   final String label;
   final IconData icon;
   final VoidCallback onTap;
@@ -190,12 +276,14 @@ class MenuButton extends StatelessWidget {
       child: ElevatedButton.icon(
         onPressed: onTap,
         icon: Icon(icon),
-        label: Text(label, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        label: Text(label,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         style: ElevatedButton.styleFrom(
           backgroundColor: color ?? Colors.amber.shade600,
           foregroundColor: Colors.white,
           minimumSize: const Size.fromHeight(56),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
           elevation: 6,
         ),
       ),
@@ -214,7 +302,8 @@ class _HomeScreenState extends State<HomeScreen> {
   AppState get s => widget.state;
 
   Future<void> _open(Widget screen) async {
-    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
+    await Navigator.push(
+        context, MaterialPageRoute<void>(builder: (_) => screen));
     if (mounted) setState(() {});
   }
 
@@ -225,8 +314,12 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('Exit Game?'),
         content: const Text('Are you sure you want to exit Color Water Sort?'),
         actions: <Widget>[
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Exit')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Exit')),
         ],
       ),
     );
@@ -253,10 +346,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: <Color>[kLiquidColors[i].withOpacity(0.55), kLiquidColors[i]],
+                        colors: <Color>[
+                          kLiquidColors[i].withValues(alpha: 0.55),
+                          kLiquidColors[i]
+                        ],
                       ),
                       border: Border.all(color: Colors.white70, width: 2),
-                      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(14)),
+                      borderRadius: const BorderRadius.vertical(
+                          bottom: Radius.circular(14)),
                     ),
                   ),
               ],
@@ -264,9 +361,14 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 16),
             const Text('COLOR\nWATER SORT',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 42, fontWeight: FontWeight.w900, color: Colors.white, height: 1.05)),
+                style: TextStyle(
+                    fontSize: 42,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
+                    height: 1.05)),
             const SizedBox(height: 8),
-            Text('⭐ ${s.totalStars} stars   •   ✅ ${s.completed.length}/$kTotalLevels levels',
+            Text(
+                '⭐ ${s.totalStars} stars   •   ✅ ${s.completed.length}/$kTotalLevels levels',
                 style: const TextStyle(color: Colors.white70, fontSize: 16)),
             const SizedBox(height: 24),
             MenuButton(
@@ -305,8 +407,10 @@ class _HomeScreenState extends State<HomeScreen> {
               onTap: _confirmExit,
             ),
             const SizedBox(height: 20),
-            const Text('Rahim Ahmad • SP24-BCS-143\nCSC303 Mobile Application Development',
-                textAlign: TextAlign.center, style: TextStyle(color: Colors.white60)),
+            const Text(
+                'Rahim Ahmad • SP24-BCS-143\nCSC303 Mobile Application Development',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white60)),
             const SizedBox(height: 24),
           ],
         ),
@@ -332,7 +436,9 @@ class _LevelsScreenState extends State<LevelsScreen> {
       body: GridView.builder(
         padding: const EdgeInsets.all(20),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 3, mainAxisSpacing: 16, crossAxisSpacing: 16,
+          crossAxisCount: 3,
+          mainAxisSpacing: 16,
+          crossAxisSpacing: 16,
         ),
         itemCount: kTotalLevels,
         itemBuilder: (BuildContext context, int i) {
@@ -344,17 +450,27 @@ class _LevelsScreenState extends State<LevelsScreen> {
             onTap: locked
                 ? null
                 : () async {
-                    await Navigator.push(context,
-                        MaterialPageRoute<void>(builder: (_) => GameScreen(state: state, level: level)));
+                    await Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                            builder: (_) =>
+                                GameScreen(state: state, level: level)));
                     if (mounted) setState(() {}); // refresh locks/stars
                   },
             child: Container(
               decoration: BoxDecoration(
-                gradient: LinearGradient(colors: locked
-                    ? <Color>[Colors.grey.shade700, Colors.grey.shade900]
-                    : done
-                        ? <Color>[Colors.green.shade500, Colors.teal.shade700]
-                        : <Color>[Colors.deepPurple.shade400, Colors.indigo.shade700]),
+                gradient: LinearGradient(
+                    colors: locked
+                        ? <Color>[Colors.grey.shade700, Colors.grey.shade900]
+                        : done
+                            ? <Color>[
+                                Colors.green.shade500,
+                                Colors.teal.shade700
+                              ]
+                            : <Color>[
+                                Colors.deepPurple.shade400,
+                                Colors.indigo.shade700
+                              ]),
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: Colors.white54, width: 2),
               ),
@@ -365,19 +481,24 @@ class _LevelsScreenState extends State<LevelsScreen> {
                     const Icon(Icons.lock, color: Colors.white, size: 34)
                   else
                     Text('$level',
-                        style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900, color: Colors.white)),
+                        style: const TextStyle(
+                            fontSize: 34,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white)),
                   const SizedBox(height: 4),
                   if (!locked)
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
                         for (int k = 0; k < 3; k++)
-                          Icon(Icons.star, size: 18,
+                          Icon(Icons.star,
+                              size: 18,
                               color: k < st ? Colors.amber : Colors.white38),
                       ],
                     ),
                   if (done)
-                    const Text('Completed', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                    const Text('Completed',
+                        style: TextStyle(color: Colors.white70, fontSize: 12)),
                 ],
               ),
             ),
@@ -396,7 +517,9 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  Widget _tile(String title, String sub, IconData icon, bool value, ValueChanged<bool> onChanged) {
+  Widget _tile(String title, String sub, IconData icon, bool value,
+      ValueChanged<bool> onChanged,
+      {VoidCallback? afterSave}) {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       child: SwitchListTile(
@@ -407,6 +530,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: (bool v) async {
           setState(() => onChanged(v));
           await widget.state.saveSettings();
+          afterSave?.call();
           widget.state.feedback();
         },
       ),
@@ -421,17 +545,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.only(top: 20),
         children: <Widget>[
-          _tile('Music', 'Background music on/off (preference saved)', Icons.music_note, s.music,
-              (bool v) => s.music = v),
-          _tile('Sound Effects', 'Tap and pour click sounds', Icons.volume_up, s.sound,
-              (bool v) => s.sound = v),
-          _tile('Vibration', 'Haptic feedback on moves', Icons.vibration, s.vibration,
-              (bool v) => s.vibration = v),
+          _tile('Music', 'Looping background music', Icons.music_note, s.music,
+              (bool v) => s.music = v,
+              afterSave: () => unawaited(GameAudio.setMusic(s.music))),
+          _tile('Sound Effects', 'Tap, pour and win sounds', Icons.volume_up,
+              s.sound, (bool v) => s.sound = v),
+          _tile('Vibration', 'Haptic feedback on moves', Icons.vibration,
+              s.vibration, (bool v) => s.vibration = v),
           const Padding(
             padding: EdgeInsets.all(24),
             child: Text(
-              'Note: this project uses built-in system click sounds and haptics, '
-              'so no external audio files are needed and the game works fully offline.',
+              'Note: music and sound effects are bundled WAV files in '
+              'assets/audio/, so the game works fully offline.',
               style: TextStyle(color: Colors.white70),
             ),
           ),
@@ -465,7 +590,8 @@ class HowToPlayScreen extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 12),
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: Text(line, style: const TextStyle(fontSize: 16, height: 1.4)),
+                child: Text(line,
+                    style: const TextStyle(fontSize: 16, height: 1.4)),
               ),
             ),
         ],
@@ -485,8 +611,16 @@ class AchievementsScreen extends StatelessWidget {
       ('Rising Star', 'Earn 10 stars in total', state.totalStars >= 10),
       ('Super Sorter', 'Earn 25 stars in total', state.totalStars >= 25),
       ('Halfway Hero', 'Complete 6 levels', state.completed.length >= 6),
-      ('Water Master', 'Complete all $kTotalLevels levels', state.completed.length >= kTotalLevels),
-      ('Perfect Pour', 'Earn 3 stars on any level', state.stars.values.any((int v) => v == 3)),
+      (
+        'Water Master',
+        'Complete all $kTotalLevels levels',
+        state.completed.length >= kTotalLevels
+      ),
+      (
+        'Perfect Pour',
+        'Earn 3 stars on any level',
+        state.stars.values.any((int v) => v == 3)
+      ),
     ];
     return gradientScaffold(
       title: 'Achievements',
@@ -501,7 +635,8 @@ class AchievementsScreen extends StatelessWidget {
                 '⭐ Total stars: ${state.totalStars} / ${kTotalLevels * 3}\n'
                 '✅ Levels completed: ${state.completed.length} / $kTotalLevels\n'
                 '🔓 Highest unlocked level: ${state.unlockedLevel}',
-                style: const TextStyle(fontSize: 17, height: 1.6, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                    fontSize: 17, height: 1.6, fontWeight: FontWeight.bold),
               ),
             ),
           ),
@@ -511,11 +646,14 @@ class AchievementsScreen extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 10),
               child: ListTile(
                 leading: Icon(earned ? Icons.emoji_events : Icons.lock_outline,
-                    color: earned ? Colors.amber.shade800 : Colors.grey, size: 32),
-                title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                    color: earned ? Colors.amber.shade800 : Colors.grey,
+                    size: 32),
+                title: Text(name,
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: Text(desc),
                 trailing: Text(earned ? 'Earned' : 'Locked',
-                    style: TextStyle(color: earned ? Colors.green : Colors.grey,
+                    style: TextStyle(
+                        color: earned ? Colors.green : Colors.grey,
                         fontWeight: FontWeight.bold)),
               ),
             ),
@@ -569,7 +707,8 @@ class _GameScreenState extends State<GameScreen> {
 
   bool _isTubeComplete(List<int> t) =>
       t.length == kCapacity && t.every((int c) => c == t.first);
-  bool get _isSolved => tubes.every((List<int> t) => t.isEmpty || _isTubeComplete(t));
+  bool get _isSolved =>
+      tubes.every((List<int> t) => t.isEmpty || _isTubeComplete(t));
 
   int _topGroup(List<int> t) {
     if (t.isEmpty) return 0;
@@ -629,7 +768,7 @@ class _GameScreenState extends State<GameScreen> {
     // Tilt animation, then apply the pour.
     _animating = true;
     setState(() => tiltIndex = from);
-    widget.state.feedback();
+    widget.state.feedback(soundFile: 'pour.wav');
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (!mounted) return;
     setState(() {
@@ -654,9 +793,11 @@ class _GameScreenState extends State<GameScreen> {
 
   void _reject(String msg) {
     setState(() => message = msg);
-    widget.state.feedback(error: true);
+    widget.state.feedback(error: true, soundFile: 'invalid.wav');
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), duration: const Duration(milliseconds: 1400),
+      SnackBar(
+          content: Text(msg),
+          duration: const Duration(milliseconds: 1400),
           backgroundColor: Colors.red.shade700),
     );
   }
@@ -665,16 +806,21 @@ class _GameScreenState extends State<GameScreen> {
     final AppState s = widget.state;
     final int earned = starsForMoves(widget.level, moves);
     s.completed.add(widget.level);
-    if (moves < (s.bestMoves[widget.level] ?? 9999)) s.bestMoves[widget.level] = moves;
+    if (moves < (s.bestMoves[widget.level] ?? 9999)) {
+      s.bestMoves[widget.level] = moves;
+    }
     if (earned > (s.stars[widget.level] ?? 0)) s.stars[widget.level] = earned;
     if (widget.level >= s.unlockedLevel && widget.level < kTotalLevels) {
       s.unlockedLevel = widget.level + 1;
     }
-    s.currentLevel = max(s.currentLevel, min(widget.level + 1, kTotalLevels)); // never regress Play level on replay
+    s.currentLevel = max(
+        s.currentLevel,
+        min(widget.level + 1,
+            kTotalLevels)); // never regress Play level on replay
     await s.saveProgress();
     if (!mounted) return;
     setState(() => won = true);
-    widget.state.feedback();
+    widget.state.feedback(soundFile: 'win.wav');
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -687,12 +833,14 @@ class _GameScreenState extends State<GameScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
                 for (int k = 0; k < 3; k++)
-                  Icon(Icons.star, size: 44,
+                  Icon(Icons.star,
+                      size: 44,
                       color: k < earned ? Colors.amber : Colors.grey.shade300),
               ],
             ),
             const SizedBox(height: 10),
-            Text('Level ${widget.level} solved in $moves moves.\n'
+            Text(
+                'Level ${widget.level} solved in $moves moves.\n'
                 'Best: ${s.bestMoves[widget.level]} moves • Par: ${parMoves(widget.level)}',
                 textAlign: TextAlign.center),
           ],
@@ -716,8 +864,11 @@ class _GameScreenState extends State<GameScreen> {
             ElevatedButton(
               onPressed: () {
                 Navigator.pop(ctx);
-                Navigator.pushReplacement(context, MaterialPageRoute<void>(
-                    builder: (_) => GameScreen(state: s, level: widget.level + 1)));
+                Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute<void>(
+                        builder: (_) =>
+                            GameScreen(state: s, level: widget.level + 1)));
               },
               child: const Text('Next Level ▶'),
             ),
@@ -752,7 +903,9 @@ class _GameScreenState extends State<GameScreen> {
         final int amount = _pourAmount(s, d);
         if (amount == 0) continue;
         // Skip pointless move: whole single-colour tube into empty tube.
-        if (tubes[d].isEmpty && _topGroup(tubes[s]) == tubes[s].length) continue;
+        if (tubes[d].isEmpty && _topGroup(tubes[s]) == tubes[s].length) {
+          continue;
+        }
         int score = amount;
         if (tubes[d].isNotEmpty) score += 10;
         if (tubes[d].length + amount == kCapacity) score += 20;
@@ -773,7 +926,7 @@ class _GameScreenState extends State<GameScreen> {
       selected = bestFrom;
       message = '💡 Hint: pour tube ${bestFrom! + 1} into tube ${bestTo! + 1}.';
     });
-    widget.state.feedback();
+    widget.state.feedback(soundFile: 'powerup.wav');
   }
 
   void _addTube() {
@@ -786,11 +939,12 @@ class _GameScreenState extends State<GameScreen> {
       usedAddTube = true;
       message = 'Extra empty tube added!';
     });
-    widget.state.feedback();
+    widget.state.feedback(soundFile: 'powerup.wav');
   }
 
   Widget _controlButton(IconData icon, String label, VoidCallback onTap) {
-    return Column(
+    return Expanded(
+        child: Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         ElevatedButton(
@@ -804,9 +958,13 @@ class _GameScreenState extends State<GameScreen> {
           child: Icon(icon),
         ),
         const SizedBox(height: 4),
-        Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(label,
+              style: const TextStyle(color: Colors.white, fontSize: 12)),
+        ),
       ],
-    );
+    ));
   }
 
   Widget _tubeWidget(int index) {
@@ -823,7 +981,7 @@ class _GameScreenState extends State<GameScreen> {
         duration: const Duration(milliseconds: 260),
         curve: Curves.easeOut,
         transform: Matrix4.identity()
-          ..translate(0.0, isSelected ? -16.0 : 0.0)
+          ..translateByDouble(0.0, isSelected ? -16.0 : 0.0, 0.0, 1.0)
           ..rotateZ(tiltIndex == index ? -0.55 : 0.0),
         transformAlignment: Alignment.bottomCenter,
         margin: const EdgeInsets.symmetric(horizontal: 7, vertical: 10),
@@ -833,16 +991,18 @@ class _GameScreenState extends State<GameScreen> {
             SizedBox(
               height: 26,
               child: complete
-                  ? const Icon(Icons.check_circle, color: Colors.greenAccent, size: 24)
+                  ? const Icon(Icons.check_circle,
+                      color: Colors.greenAccent, size: 24)
                   : isHint
-                      ? const Icon(Icons.lightbulb, color: Colors.amber, size: 24)
+                      ? const Icon(Icons.lightbulb,
+                          color: Colors.amber, size: 24)
                       : null,
             ),
             Container(
               width: tubeW,
               height: tubeH,
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.14),
+                color: Colors.white.withValues(alpha: 0.14),
                 border: Border.all(
                   color: isSelected
                       ? Colors.amber
@@ -851,13 +1011,19 @@ class _GameScreenState extends State<GameScreen> {
                           : Colors.white70,
                   width: isSelected || isHint ? 3.5 : 2,
                 ),
-                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+                borderRadius:
+                    const BorderRadius.vertical(bottom: Radius.circular(28)),
                 boxShadow: isSelected
-                    ? <BoxShadow>[BoxShadow(color: Colors.amber.withOpacity(0.6), blurRadius: 16)]
+                    ? <BoxShadow>[
+                        BoxShadow(
+                            color: Colors.amber.withValues(alpha: 0.6),
+                            blurRadius: 16)
+                      ]
                     : null,
               ),
               child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(26)),
+                borderRadius:
+                    const BorderRadius.vertical(bottom: Radius.circular(26)),
                 child: Stack(
                   children: <Widget>[
                     for (int i = 0; i < tube.length; i++)
@@ -872,9 +1038,9 @@ class _GameScreenState extends State<GameScreen> {
                               begin: Alignment.centerLeft,
                               end: Alignment.centerRight,
                               colors: <Color>[
-                                kLiquidColors[tube[i]].withOpacity(0.65),
+                                kLiquidColors[tube[i]].withValues(alpha: 0.65),
                                 kLiquidColors[tube[i]],
-                                kLiquidColors[tube[i]].withOpacity(0.8),
+                                kLiquidColors[tube[i]].withValues(alpha: 0.8),
                               ],
                             ),
                             borderRadius: BorderRadius.circular(6),
@@ -889,7 +1055,7 @@ class _GameScreenState extends State<GameScreen> {
                       width: 9,
                       child: Container(
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.28),
+                          color: Colors.white.withValues(alpha: 0.28),
                           borderRadius: BorderRadius.circular(8),
                         ),
                       ),
@@ -899,7 +1065,9 @@ class _GameScreenState extends State<GameScreen> {
               ),
             ),
             const SizedBox(height: 4),
-            Text('${index + 1}', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)),
+            Text('${index + 1}',
+                style: const TextStyle(
+                    color: Colors.white70, fontWeight: FontWeight.bold)),
           ],
         ),
       ),
@@ -922,7 +1090,8 @@ class _GameScreenState extends State<GameScreen> {
         IconButton(
           icon: const Icon(Icons.home),
           tooltip: 'Home',
-          onPressed: () => Navigator.popUntil(context, (Route<dynamic> r) => r.isFirst),
+          onPressed: () =>
+              Navigator.popUntil(context, (Route<dynamic> r) => r.isFirst),
         ),
       ],
       body: Stack(
@@ -935,22 +1104,26 @@ class _GameScreenState extends State<GameScreen> {
                 children: <Widget>[
                   Chip(
                     avatar: const Icon(Icons.swap_horiz, size: 18),
-                    label: Text('Moves: $moves', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    label: Text('Moves: $moves',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
                   ),
                   const SizedBox(width: 10),
                   Chip(
-                    avatar: const Icon(Icons.star, size: 18, color: Colors.amber),
+                    avatar:
+                        const Icon(Icons.star, size: 18, color: Colors.amber),
                     label: Text('Par: ${parMoves(widget.level)}'),
                   ),
                   const SizedBox(width: 10),
                   Chip(
                     avatar: const Icon(Icons.emoji_events, size: 18),
-                    label: Text('Best: ${widget.state.bestMoves[widget.level] ?? '-'}'),
+                    label: Text(
+                        'Best: ${widget.state.bestMoves[widget.level] ?? '-'}'),
                   ),
                 ],
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 child: Text(message,
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white, fontSize: 16)),
@@ -976,11 +1149,17 @@ class _GameScreenState extends State<GameScreen> {
                       widget.state.feedback();
                     }),
                     _controlButton(Icons.lightbulb_outline, 'Hint', _hint),
-                    _controlButton(Icons.add_circle_outline, 'Add Tube', _addTube),
-                    _controlButton(paused ? Icons.play_arrow : Icons.pause, paused ? 'Resume' : 'Pause',
+                    _controlButton(
+                        Icons.add_circle_outline, 'Add Tube', _addTube),
+                    _controlButton(
+                        paused ? Icons.play_arrow : Icons.pause,
+                        paused ? 'Resume' : 'Pause',
                         () => setState(() => paused = !paused)),
-                    _controlButton(Icons.home, 'Home',
-                        () => Navigator.popUntil(context, (Route<dynamic> r) => r.isFirst)),
+                    _controlButton(
+                        Icons.home,
+                        'Home',
+                        () => Navigator.popUntil(
+                            context, (Route<dynamic> r) => r.isFirst)),
                   ],
                 ),
               ),
@@ -997,7 +1176,9 @@ class _GameScreenState extends State<GameScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
-                        const Text('⏸ Paused', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+                        const Text('⏸ Paused',
+                            style: TextStyle(
+                                fontSize: 28, fontWeight: FontWeight.bold)),
                         const SizedBox(height: 18),
                         ElevatedButton.icon(
                           onPressed: () => setState(() => paused = false),
@@ -1010,8 +1191,8 @@ class _GameScreenState extends State<GameScreen> {
                           label: const Text('Restart Level'),
                         ),
                         TextButton.icon(
-                          onPressed: () =>
-                              Navigator.popUntil(context, (Route<dynamic> r) => r.isFirst),
+                          onPressed: () => Navigator.popUntil(
+                              context, (Route<dynamic> r) => r.isFirst),
                           icon: const Icon(Icons.home),
                           label: const Text('Home'),
                         ),

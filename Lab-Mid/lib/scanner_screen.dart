@@ -79,8 +79,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
     await File(storedPath).writeAsBytes(await pdf.save());
 
     final now = DateTime.now();
-    final title =
-        'Scan ${now.year}-${now.month.toString().padLeft(2, '0')}-'
+    final title = 'Scan ${now.year}-${now.month.toString().padLeft(2, '0')}-'
         '${now.day.toString().padLeft(2, '0')} '
         '${now.hour.toString().padLeft(2, '0')}:'
         '${now.minute.toString().padLeft(2, '0')}';
@@ -199,14 +198,15 @@ class _ScannerScreenState extends State<ScannerScreen> {
                           child: Icon(Icons.picture_as_pdf,
                               size: 56, color: Colors.teal))
                       : Image.file(
-                    File(doc.filePath),
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) {
-                      return const Center(
-                        child: Icon(Icons.broken_image_outlined, size: 40),
-                      );
-                    },
-                  ),
+                          File(doc.filePath),
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) {
+                            return const Center(
+                              child:
+                                  Icon(Icons.broken_image_outlined, size: 40),
+                            );
+                          },
+                        ),
                 ),
                 Padding(
                   padding: const EdgeInsets.all(8),

@@ -13,11 +13,9 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true
-  # To use a real student photo, uncomment the assets section below,
-  # place the photo at assets/student.jpg, and set backgroundImage in
-  # lib/main.dart (instructions are in assets/README.txt).
-  # assets:
-  #   - assets/student.jpg
+  assets:
+    - assets/student.jpg

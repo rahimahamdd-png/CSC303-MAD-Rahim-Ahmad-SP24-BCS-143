@@ -4,7 +4,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 ///
 /// Two working paths are provided:
 ///  * [showReadingReminder] - shows a reminder notification immediately.
-///  * [scheduleDailyReminder] - uses periodicShow() to repeat the
+///  * [scheduleDailyReminder] - uses periodicallyShow() to repeat the
 ///    reminder every day. This avoids needing the timezone package
 ///    and exact-alarm setup that zonedSchedule() requires; the
 ///    trade-off is the reminder fires roughly every 24 hours from
@@ -53,7 +53,7 @@ class NotificationService {
   }
 
   Future<void> scheduleDailyReminder() async {
-    await _plugin.periodicShow(
+    await _plugin.periodicallyShow(
       _dailyId,
       'Daily Reading Reminder',
       'Open PDF Reader and continue your last document.',
