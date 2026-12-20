@@ -1,0 +1,21 @@
+name: weather_app_rahim
+description: "Weather App using OpenWeatherMap API — CSC303 Assignment 3 by Rahim Ahmad (SP24-BCS-143), COMSATS University Vehari."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: ^1.2.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true

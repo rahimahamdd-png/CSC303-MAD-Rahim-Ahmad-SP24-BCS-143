@@ -1,0 +1,24 @@
+name: quiz_2_doctor_app
+description: "CSC303 Quiz 2 - Doctor App by Rahim Ahmad (SP24-BCS-143). Patient CRUD with SQLite offline storage and patient document/image file management."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  sqflite: ^2.3.3+1
+  path: ^1.9.0
+  image_picker: ^1.1.2
+  file_picker: ^8.1.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true

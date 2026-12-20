@@ -1,0 +1,44 @@
+CSC303 Mobile Application Development — All Solved Projects
+Student: Rahim Ahmad
+Registration No: SP24-BCS-143
+Class: BSCS Semester 6th, Section A
+University: COMSATS University Vehari Campus
+
+FOLDERS (upload each folder to GitHub with the SAME folder name)
+1. Quiz 1            - Basic Flutter UI Widgets (Student Registration Form)
+2. Quiz 2            - Doctor App (Patient CRUD + SQLite + file attachment)
+3. Quiz 3            - Color Water Sort Puzzle Game
+4. Quiz 4            - Brick Breaker Ball Shooting Game
+5. Assignment 2      - Student Card App
+6. Assignment 3      - Weather App (OpenWeatherMap API)
+7. Assignment 4      - Student Record Management (SQLite + Supabase sync)
+8. Lab Assignment 1  - SQLite CRUD App (image, name, email, age)
+9. Lab Assignment 2  - Registration & Login (Supabase Authentication)
+10. Lab-Mid          - PDF Reader & Utility App
+
+HOW TO RUN ANY PROJECT
+1. Open the project folder in VS Code / Android Studio terminal.
+2. Run: flutter create .
+   (This generates android/ios platform folders. If it overwrites lib/main.dart, restore the file from this ZIP.)
+3. Run: flutter pub get
+4. Run: flutter run   (emulator or real device connected)
+
+IMPORTANT — KEYS YOU MUST ADD YOURSELF
+- Assignment 3 (Weather): free API key from openweathermap.org.
+  Paste it in lib/main.dart at OPENWEATHER_API_KEY. Steps are in that folder's README.
+- Lab Assignment 2 and Assignment 4 (Supabase): create your free Supabase project,
+  paste your Project URL and anon key in lib/main.dart where marked.
+  Steps and the SQL table script are in each folder's README.
+  Never share your keys/passwords with anyone.
+
+SCREENSHOTS
+Each screenshots/ folder contains preview screenshots of the app screens.
+After running each app on your emulator/device, take real screenshots and
+replace the preview ones before final submission, as the tasks require
+screenshots of the running app. Supabase backend screenshots (Auth users
+table / students table) must come from your own Supabase project.
+
+GITHUB UPLOAD
+Upload each project folder separately into the shared repository using the
+exact folder names above (Quiz 1, Quiz 2, ... Lab-Mid), including lib/,
+pubspec.yaml, README.md and screenshots/. Do not upload build/ or .dart_tool/.

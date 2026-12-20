@@ -1,0 +1,368 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
+
+import 'database_helper.dart';
+import 'models.dart';
+
+/// Reader screen.
+///  * PDF documents: rendered with Syncfusion SfPdfViewer.file.
+///    Next/previous, jump-to-page, zoom in/out, page display,
+///    bookmarks, favorite, share, resume-from-last-page and
+///    reading-progress saving are all wired to the controller/DB.
+///  * Scanned documents (image entries): shown full-screen with
+///    pinch zoom via InteractiveViewer.
+class ReaderScreen extends StatefulWidget {
+  final PdfDocumentModel document;
+
+  const ReaderScreen({super.key, required this.document});
+
+  @override
+  State<ReaderScreen> createState() => _ReaderScreenState();
+}
+
+class _ReaderScreenState extends State<ReaderScreen> {
+  final PdfViewerController _controller = PdfViewerController();
+  final DatabaseHelper _db = DatabaseHelper.instance;
+
+  int _currentPage = 1;
+  int _totalPages = 0;
+  bool _isFavorite = false;
+  bool _currentPageBookmarked = false;
+  Color _readingBackground = Colors.white;
+  bool _resumed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentPage = widget.document.lastPage < 1 ? 1 : widget.document.lastPage;
+    _totalPages = widget.document.totalPages;
+    _isFavorite = widget.document.isFavorite;
+    _loadReadingBackground();
+    _recordOpen();
+    _refreshBookmarkState();
+  }
+
+  Future<void> _loadReadingBackground() async {
+    final value = await _db.getPreference('reading_bg');
+    if (!mounted) return;
+    setState(() {
+      switch (value) {
+        case 'sepia':
+          _readingBackground = const Color(0xFFF4ECD8);
+          break;
+        case 'dark':
+          _readingBackground = const Color(0xFF121212);
+          break;
+        default:
+          _readingBackground = Colors.white;
+      }
+    });
+  }
+
+  Future<void> _recordOpen() async {
+    final id = widget.document.id;
+    if (id == null) return;
+    await _db.addHistory(id, _currentPage);
+    await _db.updateReadingProgress(
+      id: id,
+      lastPage: _currentPage,
+      totalPages: _totalPages,
+    );
+  }
+
+  Future<void> _saveProgress() async {
+    final id = widget.document.id;
+    if (id == null) return;
+    await _db.updateReadingProgress(
+      id: id,
+      lastPage: _currentPage,
+      totalPages: _totalPages,
+    );
+  }
+
+  Future<void> _refreshBookmarkState() async {
+    final id = widget.document.id;
+    if (id == null) return;
+    final marked = await _db.isBookmarked(id, _currentPage);
+    if (!mounted) return;
+    setState(() => _currentPageBookmarked = marked);
+  }
+
+  Future<void> _toggleBookmark() async {
+    final id = widget.document.id;
+    if (id == null) return;
+    if (_currentPageBookmarked) {
+      await _db.removeBookmark(id, _currentPage);
+      _showMessage('Bookmark removed from page $_currentPage');
+    } else {
+      await _db.addBookmark(
+        BookmarkModel(
+          documentId: id,
+          page: _currentPage,
+          note: '',
+          createdAt: DateTime.now().toIso8601String(),
+        ),
+      );
+      _showMessage('Bookmarked page $_currentPage');
+    }
+    await _refreshBookmarkState();
+  }
+
+  Future<void> _toggleFavorite() async {
+    final id = widget.document.id;
+    if (id == null) return;
+    final newValue = !_isFavorite;
+    await _db.setFavorite(id, newValue);
+    if (!mounted) return;
+    setState(() => _isFavorite = newValue);
+    _showMessage(newValue ? 'Added to favorites' : 'Removed from favorites');
+  }
+
+  void _showMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _showJumpToPageDialog() async {
+    final textController = TextEditingController();
+    final page = await showDialog<int>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Jump to page'),
+          content: TextField(
+            controller: textController,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: 'Page number (1 - $_totalPages)',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final value = int.tryParse(textController.text.trim());
+                Navigator.pop(context, value);
+              },
+              child: const Text('Go'),
+            ),
+          ],
+        );
+      },
+    );
+    if (page == null) return;
+    if (_totalPages > 0 && (page < 1 || page > _totalPages)) {
+      _showMessage('Page must be between 1 and $_totalPages');
+      return;
+    }
+    _controller.jumpToPage(page);
+  }
+
+  Future<void> _showBookmarksSheet() async {
+    final id = widget.document.id;
+    if (id == null) return;
+    final bookmarks = await _db.getBookmarks(id);
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (context) {
+        if (bookmarks.isEmpty) {
+          return const Padding(
+            padding: EdgeInsets.all(24),
+            child: Text('No bookmarks yet. Tap the bookmark icon '
+                'while reading to add one.'),
+          );
+        }
+        return ListView.builder(
+          shrinkWrap: true,
+          itemCount: bookmarks.length,
+          itemBuilder: (context, index) {
+            final bookmark = bookmarks[index];
+            return ListTile(
+              leading: const Icon(Icons.bookmark),
+              title: Text('Page ${bookmark.page}'),
+              subtitle: Text(bookmark.note.isEmpty
+                  ? bookmark.createdAt.split('T').first
+                  : bookmark.note),
+              trailing: IconButton(
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  if (bookmark.id != null) {
+                    await _db.deleteBookmarkById(bookmark.id!);
+                  }
+                  if (context.mounted) Navigator.pop(context);
+                  await _refreshBookmarkState();
+                  _showMessage('Bookmark deleted');
+                },
+              ),
+              onTap: () {
+                Navigator.pop(context);
+                _controller.jumpToPage(bookmark.page);
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _shareFile() async {
+    final file = File(widget.document.filePath);
+    if (!await file.exists()) {
+      _showMessage('File not found on device');
+      return;
+    }
+    await Share.shareXFiles(
+      [XFile(widget.document.filePath)],
+      text: widget.document.title,
+    );
+  }
+
+  void _zoomIn() {
+    final next = (_controller.zoomLevel + 0.25).clamp(0.5, 4.0);
+    _controller.zoomLevel = next.toDouble();
+  }
+
+  void _zoomOut() {
+    final next = (_controller.zoomLevel - 0.25).clamp(0.5, 4.0);
+    _controller.zoomLevel = next.toDouble();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final doc = widget.document;
+    final progressPercent = _totalPages > 0
+        ? ((_currentPage / _totalPages) * 100).toStringAsFixed(0)
+        : '0';
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(doc.title, overflow: TextOverflow.ellipsis),
+        actions: [
+          IconButton(
+            icon: Icon(
+              _isFavorite ? Icons.favorite : Icons.favorite_border,
+              color: _isFavorite ? Colors.red : null,
+            ),
+            tooltip: 'Favorite',
+            onPressed: _toggleFavorite,
+          ),
+          if (!doc.isScanned)
+            IconButton(
+              icon: Icon(_currentPageBookmarked
+                  ? Icons.bookmark
+                  : Icons.bookmark_border),
+              tooltip: 'Bookmark this page',
+              onPressed: _toggleBookmark,
+            ),
+          if (!doc.isScanned)
+            IconButton(
+              icon: const Icon(Icons.bookmarks_outlined),
+              tooltip: 'All bookmarks',
+              onPressed: _showBookmarksSheet,
+            ),
+          IconButton(
+            icon: const Icon(Icons.share),
+            tooltip: 'Share file',
+            onPressed: _shareFile,
+          ),
+        ],
+      ),
+      body: doc.isScanned ? _buildScannedView() : _buildPdfView(),
+      bottomNavigationBar: doc.isScanned
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.chevron_left),
+                      tooltip: 'Previous page',
+                      onPressed: () => _controller.previousPage(),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.zoom_out),
+                      tooltip: 'Zoom out',
+                      onPressed: _zoomOut,
+                    ),
+                    TextButton(
+                      onPressed: _showJumpToPageDialog,
+                      child: Text(
+                        'Page $_currentPage / $_totalPages  ($progressPercent%)',
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.zoom_in),
+                      tooltip: 'Zoom in',
+                      onPressed: _zoomIn,
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.chevron_right),
+                      tooltip: 'Next page',
+                      onPressed: () => _controller.nextPage(),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
+
+  Widget _buildPdfView() {
+    return Container(
+      color: _readingBackground,
+      child: SfPdfViewer.file(
+        File(widget.document.filePath),
+        controller: _controller,
+        onDocumentLoaded: (PdfDocumentLoadedDetails details) {
+          final count = details.document.pages.count;
+          setState(() => _totalPages = count);
+          // Resume from the last-read page saved in SQLite.
+          if (!_resumed && widget.document.lastPage > 1) {
+            _resumed = true;
+            final target = widget.document.lastPage.clamp(1, count).toInt();
+            _controller.jumpToPage(target);
+          }
+          _saveProgress();
+        },
+        onPageChanged: (PdfPageChangedDetails details) {
+          setState(() => _currentPage = details.newPageNumber);
+          _saveProgress();
+          _refreshBookmarkState();
+        },
+      ),
+    );
+  }
+
+  Widget _buildScannedView() {
+    return Container(
+      color: _readingBackground,
+      child: InteractiveViewer(
+        minScale: 0.5,
+        maxScale: 4.0,
+        child: Center(
+          child: Image.file(
+            File(widget.document.filePath),
+            fit: BoxFit.contain,
+            errorBuilder: (context, error, stackTrace) {
+              return const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Scanned image file not found.'),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}

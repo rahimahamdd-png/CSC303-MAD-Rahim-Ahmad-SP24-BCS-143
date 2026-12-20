@@ -1,0 +1,21 @@
+name: lab_assignment_2
+description: "CSC303 Lab Assignment 2 - Registration and Login System using Supabase Authentication. Rahim Ahmad SP24-BCS-143."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  supabase_flutter: ^2.8.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true

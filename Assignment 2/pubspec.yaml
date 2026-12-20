@@ -1,0 +1,23 @@
+name: assignment_2_student_card
+description: "Assignment 2 - Student Card App by Rahim Ahmad, SP24-BCS-143."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  # To use a real student photo, uncomment the assets section below,
+  # place the photo at assets/student.jpg, and set backgroundImage in
+  # lib/main.dart (instructions are in assets/README.txt).
+  # assets:
+  #   - assets/student.jpg
